@@ -56,21 +56,26 @@ class TestDocumentIngestion:
         assert "document_ids" in data or "status" in data
 
     def test_list_collections(
-        self, e2e_server, base_url, test_collection_name
+        self, e2e_server, base_url, auth_headers, test_collection_name
     ):
         """GET /api/documents/collections includes the test collection."""
-        r = requests.get(f"{base_url}/api/documents/collections", timeout=10)
+        r = requests.get(
+            f"{base_url}/api/documents/collections",
+            headers=auth_headers,
+            timeout=10,
+        )
         assert r.status_code == 200
         data = r.json()
         names = [c.get("name", c) if isinstance(c, dict) else c for c in data.get("collections", [])]
         assert test_collection_name in names
 
     def test_get_collection_info(
-        self, e2e_server, base_url, test_collection_name
+        self, e2e_server, base_url, auth_headers, test_collection_name
     ):
         """GET /api/documents/collections/{name} returns count > 0."""
         r = requests.get(
             f"{base_url}/api/documents/collections/{test_collection_name}",
+            headers=auth_headers,
             timeout=10,
         )
         assert r.status_code == 200
@@ -183,11 +188,12 @@ class TestCollectionCleanup:
     """Clean up test collections."""
 
     def test_delete_collection(
-        self, e2e_server, base_url, test_collection_name
+        self, e2e_server, base_url, auth_headers, test_collection_name
     ):
         """DELETE /api/documents/collections/{name} removes the collection."""
         r = requests.delete(
             f"{base_url}/api/documents/collections/{test_collection_name}",
+            headers=auth_headers,
             timeout=10,
         )
         assert r.status_code == 200

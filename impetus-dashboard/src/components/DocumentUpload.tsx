@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { Upload, FileText, Database, Trash2, RefreshCw } from 'lucide-react'
+import { apiFetch } from '../api'
 interface Collection {
   name: string
   count: number
@@ -208,7 +209,7 @@ export function DocumentUpload(): JSX.Element {
 
   const fetchCollections = async () => {
     try {
-      const res = await fetch('/api/documents/collections')
+      const res = await apiFetch('/api/documents/collections')
       if (res.ok) {
         const data = await res.json()
         setCollections(data.collections || [])
@@ -242,7 +243,7 @@ export function DocumentUpload(): JSX.Element {
     setStatus(null)
 
     try {
-      const res = await fetch('/api/documents/ingest', {
+      const res = await apiFetch('/api/documents/ingest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -280,7 +281,7 @@ export function DocumentUpload(): JSX.Element {
 
   const handleDeleteCollection = async (name: string) => {
     try {
-      const res = await fetch(`/api/documents/collections/${name}`, { method: 'DELETE' })
+      const res = await apiFetch(`/api/documents/collections/${name}`, { method: 'DELETE' })
       if (res.ok) {
         fetchCollections()
       }

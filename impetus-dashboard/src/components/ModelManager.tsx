@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { Download, Trash2, Play } from 'lucide-react'
 import { Socket } from 'socket.io-client'
+import { apiFetch } from '../api'
 
 interface ModelManagerProps {
   loadedModels: string[]
@@ -28,7 +29,7 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ loadedModels }) => {
 
   const fetchModels = async () => {
     try {
-      const response = await fetch('/api/models/list')
+      const response = await apiFetch('/api/models/list')
       const data = await response.json()
       setModels(data.models || [])
     } catch (e) {
@@ -43,7 +44,7 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ loadedModels }) => {
     setSuccess(null)
 
     try {
-      const response = await fetch('/api/models/load', {
+      const response = await apiFetch('/api/models/load', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -72,7 +73,7 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ loadedModels }) => {
     setSuccess(null)
 
     try {
-      const response = await fetch('/api/models/unload', {
+      const response = await apiFetch('/api/models/unload', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

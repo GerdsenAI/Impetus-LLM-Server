@@ -12,16 +12,20 @@ services:
     restart: unless-stopped
     
     ports:
-      - "8080:8080"
+      # Publish on loopback by default. Set IMPETUS_PUBLISH_HOST=0.0.0.0 to expose.
+      - "${IMPETUS_PUBLISH_HOST:-127.0.0.1}:8080:8080"
     
     environment:
       - IMPETUS_ENVIRONMENT=production
+      # Bind all interfaces *inside* the container so nginx can reach this service.
+      # Host publishing is restricted by IMPETUS_PUBLISH_HOST above.
       - IMPETUS_HOST=0.0.0.0
       - IMPETUS_PORT=8080
-      - IMPETUS_API_KEY=${IMPETUS_API_KEY:-your-secret-key}
+      - IMPETUS_API_KEY=${IMPETUS_API_KEY:?Set IMPETUS_API_KEY before starting compose}
       - IMPETUS_LOG_LEVEL=${IMPETUS_LOG_LEVEL:-info}
       - IMPETUS_MAX_LOADED_MODELS=${IMPETUS_MAX_LOADED_MODELS:-2}
       - IMPETUS_PERFORMANCE_MODE=${IMPETUS_PERFORMANCE_MODE:-balanced}
+      - IMPETUS_CORS_ORIGINS=${IMPETUS_CORS_ORIGINS:-http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173}
     
     volumes:
       - models-data:/models
@@ -49,13 +53,13 @@ services:
 
   # Nginx reverse proxy
   nginx:
-    image: nginx:alpine
+    image: nginx:1.27.4-alpine
     container_name: impetus-nginx
     restart: unless-stopped
     
     ports:
-      - "80:80"
-      - "443:443"
+      - "${NGINX_PUBLISH_HOST:-127.0.0.1}:80:80"
+      - "${NGINX_PUBLISH_HOST:-127.0.0.1}:443:443"
     
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
@@ -71,7 +75,7 @@ services:
 
   # Redis for caching (optional)
   redis:
-    image: redis:alpine
+    image: redis:7.4.2-alpine
     container_name: impetus-redis
     restart: unless-stopped
     
@@ -91,12 +95,12 @@ services:
 
   # Prometheus monitoring (optional)
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v2.55.1
     container_name: impetus-prometheus
     restart: unless-stopped
     
     ports:
-      - "9090:9090"
+      - "${PROMETHEUS_PUBLISH_HOST:-127.0.0.1}:9090:9090"
     
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
@@ -115,15 +119,15 @@ services:
 
   # Grafana dashboard (optional)
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:11.4.0
     container_name: impetus-grafana
     restart: unless-stopped
     
     ports:
-      - "3000:3000"
+      - "${GRAFANA_PUBLISH_HOST:-127.0.0.1}:3000:3000"
     
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD before starting Grafana}
       - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource
     
     volumes:

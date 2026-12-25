@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { Download, Search, Filter, Cpu, Zap, HardDrive, Check } from 'lucide-react'
 import { Socket } from 'socket.io-client'
+import { apiFetch } from '../api'
 
 interface ModelBrowserProps {
   socket: Socket | null
@@ -115,7 +116,7 @@ export const ModelBrowser: React.FC<ModelBrowserProps> = ({ socket }) => {
   const fetchModels = async () => {
     try {
       setLoading(true)
-      const response = await fetch('/api/models/discover')
+      const response = await apiFetch('/api/models/discover')
       const data = await response.json()
       setModels(data.models || [])
       setError(null)
@@ -129,7 +130,7 @@ export const ModelBrowser: React.FC<ModelBrowserProps> = ({ socket }) => {
 
   const downloadModel = async (modelId: string) => {
     try {
-      const response = await fetch('/api/models/download', {
+      const response = await apiFetch('/api/models/download', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model_id: modelId, auto_load: true })

@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { Activity } from 'lucide-react'
 import ConnectionStatus from './ConnectionStatus'
+import { getApiKey, setApiKey } from '../api'
 
 interface HeaderProps {
   connected: boolean
@@ -7,6 +9,8 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ wsEndpoint = 'ws://localhost:8080' }) => {
+  const [apiKey, setApiKeyInput] = useState(() => getApiKey())
+
   return (
     <header className="header">
       <div className="header-content">
@@ -19,6 +23,21 @@ export const Header: React.FC<HeaderProps> = ({ wsEndpoint = 'ws://localhost:808
         </div>
         
         <div className="header-right">
+          <label className="api-key-label">
+            API key
+            <input
+              type="password"
+              className="api-key-input"
+              value={apiKey}
+              placeholder="Bearer token"
+              autoComplete="off"
+              onChange={(event) => {
+                const value = event.target.value
+                setApiKeyInput(value)
+                setApiKey(value)
+              }}
+            />
+          </label>
           <ConnectionStatus 
             wsEndpoint={wsEndpoint}
             onReconnect={() => window.location.reload()}
@@ -79,6 +98,23 @@ const styles = `
   display: flex;
   align-items: center;
   gap: 1rem;
+}
+
+.api-key-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.api-key-input {
+  min-width: 16rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--background-primary, #111);
+  color: var(--text-primary);
 }
 `
 

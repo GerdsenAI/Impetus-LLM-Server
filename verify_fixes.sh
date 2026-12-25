@@ -29,7 +29,8 @@ log_result() {
 
 # 1. Dependency verification
 echo "📦 Checking dependencies..."
-cd "/Volumes/M2 Raid0/GerdsenAI_Repositories/Impetus-LLM-Server"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
 
 # Check if pyproject.toml has dependencies
 if grep -q "dependencies = \[" pyproject.toml; then

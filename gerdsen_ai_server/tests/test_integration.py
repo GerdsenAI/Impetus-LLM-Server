@@ -34,12 +34,6 @@ class TestIntegration:
         flask_app, socketio = app
         return socketio.test_client(flask_app)
 
-    @pytest.fixture(autouse=True)
-    def disable_openai_auth(self):
-        """Disable API key auth for integration tests"""
-        with patch('src.routes.openai_api.verify_api_key', return_value=True):
-            yield
-
     @patch('src.model_loaders.mlx_loader.MLX_AVAILABLE', True)
     @patch('src.model_loaders.mlx_loader.load')
     def test_download_load_warmup_inference_flow(self,

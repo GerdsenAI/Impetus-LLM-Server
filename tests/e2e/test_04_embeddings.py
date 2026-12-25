@@ -118,10 +118,12 @@ class TestEmbeddings:
         assert "usage" in data
         assert "model" in data
 
-    def test_compute_capabilities(self, e2e_server, base_url):
+    def test_compute_capabilities(self, e2e_server, base_url, auth_headers):
         """GET /api/hardware/compute/capabilities reports active device."""
         r = requests.get(
-            f"{base_url}/api/hardware/compute/capabilities", timeout=10
+            f"{base_url}/api/hardware/compute/capabilities",
+            headers=auth_headers,
+            timeout=10,
         )
         assert r.status_code == 200
         data = r.json()

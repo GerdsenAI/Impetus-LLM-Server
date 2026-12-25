@@ -48,6 +48,7 @@ def server_proc():
 
     env = os.environ.copy()
     env.setdefault("IMPETUS_ENV", "testing")
+    env.setdefault("IMPETUS_API_KEY", "test-smoke-key")
     proc = subprocess.Popen([sys.executable, str(SERVER_SCRIPT)], cwd=str(REPO_ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     assert wait_for_port("127.0.0.1", 8080, 30), "Server did not start on :8080"
     yield proc
@@ -82,7 +83,12 @@ def test_docs_and_index(server_proc):
 ])
 @pytest.mark.skipif(os.environ.get("IMPETUS_ENABLE_MODEL_TESTS") != "1", reason="Model tests disabled; set IMPETUS_ENABLE_MODEL_TESTS=1 to enable")
 def test_openai_chat_completion(server_proc, payload):
-    r = requests.post("http://localhost:8080/v1/chat/completions", json=payload, timeout=60)
+    r = requests.post(
+        "http://localhost:8080/v1/chat/completions",
+        json=payload,
+        headers={"Authorization": "Bearer test-smoke-key"},
+        timeout=60,
+    )
     assert r.status_code in (200, 404)
     if r.status_code == 200:
         data = r.json()
@@ -103,7 +109,13 @@ def test_streaming_response(server_proc):
         "stream": True,
         "max_tokens": 16,
     }
-    with requests.post("http://localhost:8080/v1/chat/completions", json=payload, stream=True, timeout=120) as r:
+    with requests.post(
+        "http://localhost:8080/v1/chat/completions",
+        json=payload,
+        headers={"Authorization": "Bearer test-smoke-key"},
+        stream=True,
+        timeout=120,
+    ) as r:
         assert r.status_code in (200, 404)
         if r.status_code == 200:
             saw_done = False

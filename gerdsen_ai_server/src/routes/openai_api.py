@@ -10,6 +10,7 @@ from collections.abc import Generator
 from flask import Blueprint, Response, current_app, jsonify, request, stream_with_context
 from loguru import logger
 
+from ..auth.api_key import require_api_key
 from ..config.settings import settings
 from ..schemas.openai_schemas import (
     ChatCompletionRequest,
@@ -22,30 +23,10 @@ from ..utils.validation import validate_json
 bp = Blueprint('openai_api', __name__)
 
 
-def verify_api_key():
-    """Verify API key if configured"""
-    if not settings.server.api_key:
-        # Generate a secure API key on first run
-        import secrets
-        default_key = f"impetus-{secrets.token_urlsafe(32)}"
-        settings.server.api_key = default_key
-        print(f"🔑 Generated API key: {default_key}")
-        print("💡 Save this key for future API requests!")
-        return True
-
-    auth_header = request.headers.get('Authorization', '')
-    if auth_header.startswith('Bearer '):
-        token = auth_header[7:]
-        return token == settings.server.api_key
-
-    return False
-
-
 @bp.before_request
 def check_auth():
     """Check authentication before each request"""
-    if not verify_api_key():
-        return jsonify({'error': 'Invalid API key'}), 401
+    return require_api_key()
 
 
 @bp.route('/models', methods=['GET'])

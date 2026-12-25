@@ -14,10 +14,37 @@ class ServerSettings(BaseSettings):
     port: int = Field(default=8080, env="IMPETUS_PORT")
     debug: bool = Field(default=False, env="IMPETUS_DEBUG")
     cors_origins: list[str] = Field(
-        default=["http://localhost:3000", "http://localhost:5173"],
+        default=[
+            "http://localhost:3000",
+            "http://localhost:5173",
+            "http://127.0.0.1:3000",
+            "http://127.0.0.1:5173",
+        ],
         env="IMPETUS_CORS_ORIGINS",
     )
     api_key: str | None = Field(default=None, env="IMPETUS_API_KEY")
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, v):
+        if v is None or v == "":
+            return [
+                "http://localhost:3000",
+                "http://localhost:5173",
+                "http://127.0.0.1:3000",
+                "http://127.0.0.1:5173",
+            ]
+        if isinstance(v, str):
+            origins = [origin.strip() for origin in v.split(",") if origin.strip()]
+        elif isinstance(v, (list, tuple)):
+            origins = [str(origin).strip() for origin in v if str(origin).strip()]
+        else:
+            raise ValueError("IMPETUS_CORS_ORIGINS must be a comma-separated string or list")
+        if any(origin == "*" for origin in origins):
+            raise ValueError("Wildcard CORS origins are not allowed")
+        if not origins:
+            raise ValueError("IMPETUS_CORS_ORIGINS must include at least one origin")
+        return origins
 
     # WebSocket settings
     websocket_ping_interval: int = Field(default=25, env="IMPETUS_WS_PING_INTERVAL")

@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { Send, MessageSquare, BookOpen, ChevronDown } from 'lucide-react'
 import { Socket } from 'socket.io-client'
+import { apiFetch } from '../api'
 
 interface ChatMessage {
   role: 'user' | 'assistant' | 'system'
@@ -251,11 +252,10 @@ export function ChatInterface({ loadedModels }: ChatInterfaceProps) {
       .map((m) => ({ role: m.role, content: m.content }))
 
     try {
-      const res = await fetch('/v1/chat/completions', {
+      const res = await apiFetch('/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('impetus_api_key') || ''}`,
         },
         body: JSON.stringify({
           model: selectedModel,

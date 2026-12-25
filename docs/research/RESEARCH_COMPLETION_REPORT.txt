@@ -385,7 +385,7 @@ END OF COMPLETION REPORT
 ================================================================================
 
 All research deliverables are located in:
-/Volumes/M2 Raid0/GerdsenAI_Repositories/Impetus-LLM-Server/
+docs/research/
 
 Start with: RESEARCH_INDEX_COMPUTE_ARCHITECTURE.md (navigation guide)
 Quick decision: QUICK_REFERENCE_CARD.md (5 minutes)

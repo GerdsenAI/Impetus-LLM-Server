@@ -194,20 +194,16 @@ FILE LOCATIONS (ABSOLUTE PATHS)
 ================================================================================
 
 PRIMARY RESEARCH DOCUMENT (COMPREHENSIVE):
-/Volumes/M2 Raid0/GerdsenAI_Repositories/Impetus-LLM-Server/
-  research_findings_npu_gpu_cpu_compute_architecture.md
+docs/research/research_findings_npu_gpu_cpu_compute_architecture.md
 
 EXECUTIVE SUMMARY (QUICK REFERENCE):
-/Volumes/M2 Raid0/GerdsenAI_Repositories/Impetus-LLM-Server/
-  RESEARCH_SUMMARY_COMPUTE_ARCHITECTURE.md
+docs/research/RESEARCH_SUMMARY_COMPUTE_ARCHITECTURE.md
 
 DATA TABLES & SPECIFICATIONS:
-/Volumes/M2 Raid0/GerdsenAI_Repositories/Impetus-LLM-Server/
-  COMPUTE_ARCHITECTURE_DATA_TABLES.md
+docs/research/COMPUTE_ARCHITECTURE_DATA_TABLES.md
 
 THIS DELIVERY SUMMARY:
-/Volumes/M2 Raid0/GerdsenAI_Repositories/Impetus-LLM-Server/
-  RESEARCH_DELIVERY_SUMMARY.txt
+docs/research/RESEARCH_DELIVERY_SUMMARY.txt
 
 ================================================================================
 METADATA

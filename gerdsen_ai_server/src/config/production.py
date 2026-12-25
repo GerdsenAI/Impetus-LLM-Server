@@ -42,8 +42,8 @@ def configure_production_environment():
     # Conservative memory settings for user machines
     os.environ.setdefault('IMPETUS_MAX_MEMORY_GB', '8')
 
-    # API security
-    os.environ.setdefault('IMPETUS_API_KEY', '')  # Will be auto-generated on first run
+    # API security: do not default to an empty key. ensure_api_key() generates
+    # and persists a key at startup when IMPETUS_API_KEY is unset.
 
 
 def validate_production_security():

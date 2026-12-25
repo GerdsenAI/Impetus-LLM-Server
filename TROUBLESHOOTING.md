@@ -237,25 +237,20 @@ Another process is using the port. Solutions:
    ```
 
 #### "API key required" / "Invalid API key"
-The server **auto-generates** an API key on the first request to any `/v1/*` endpoint. The key is printed to the server console:
-
-```
-🔑 Generated API key: impetus-<random-token>
-💡 Save this key for future API requests!
-```
+Management and `/v1` routes require a Bearer API key. The server generates one at startup when `IMPETUS_API_KEY` is unset and writes it to `~/.impetus/api_key` without printing it.
 
 **Solutions**:
-1. Check the server console output for the generated key
+1. Read the key from `~/.impetus/api_key` (or the path in `IMPETUS_API_KEY_FILE`)
 2. Use it in requests: `Authorization: Bearer <key>`
-3. The key **changes on every server restart**
-4. For a persistent key, set it as an environment variable:
+3. For a persistent key, set it as an environment variable:
    ```bash
    IMPETUS_API_KEY=my-secret-key python gerdsen_ai_server/src/main.py
    ```
-5. Or add to `.env`:
+4. Or add to `.env`:
    ```
    IMPETUS_API_KEY=my-secret-key
    ```
+5. Paste the same key into the dashboard header "API key" field (stored in localStorage)
 
 ### 📱 Dashboard Issues
 
