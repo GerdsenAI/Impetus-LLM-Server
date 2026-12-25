@@ -47,6 +47,16 @@ class TestServerSettings:
         with pytest.raises(ValidationError):
             ServerSettings(cors_origins="*")
 
+    def test_cors_origins_reject_null(self):
+        """The null origin is rejected."""
+        with pytest.raises(ValidationError):
+            ServerSettings(cors_origins="null")
+
+    def test_cors_origins_reject_path(self):
+        """Origins must be scheme://host[:port] with no path."""
+        with pytest.raises(ValidationError):
+            ServerSettings(cors_origins="http://localhost:5173/app")
+
     def test_cors_origins_parse_csv(self):
         """Comma-separated CORS origins are parsed into a list."""
         s = ServerSettings(cors_origins="http://localhost:5173,http://127.0.0.1:5173")

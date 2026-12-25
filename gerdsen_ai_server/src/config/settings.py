@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -40,8 +41,15 @@ class ServerSettings(BaseSettings):
             origins = [str(origin).strip() for origin in v if str(origin).strip()]
         else:
             raise ValueError("IMPETUS_CORS_ORIGINS must be a comma-separated string or list")
-        if any(origin == "*" for origin in origins):
-            raise ValueError("Wildcard CORS origins are not allowed")
+        if any(origin == "*" or origin.lower() == "null" for origin in origins):
+            raise ValueError("Wildcard and null CORS origins are not allowed")
+        origin_pattern = re.compile(r"^https?://[^/]+$")
+        invalid = [origin for origin in origins if not origin_pattern.fullmatch(origin)]
+        if invalid:
+            raise ValueError(
+                "CORS origins must be absolute http(s) origins without a path "
+                f"(rejected: {', '.join(invalid)})"
+            )
         if not origins:
             raise ValueError("IMPETUS_CORS_ORIGINS must include at least one origin")
         return origins

@@ -74,6 +74,15 @@ class TestVerifyApiKey:
         )
         assert response.status_code == 200
 
+    def test_bearer_scheme_is_case_insensitive(self, client, monkeypatch):
+        monkeypatch.setattr(settings.server, "api_key", "secret-key")
+        monkeypatch.setattr(settings.model, "default_model", "default-model")
+        response = client.get(
+            "/v1/models",
+            headers={"Authorization": "bearer secret-key"},
+        )
+        assert response.status_code == 200
+
     def test_request_does_not_generate_key(self, client, monkeypatch):
         monkeypatch.setattr(settings.server, "api_key", None)
         client.get("/v1/models")
@@ -120,8 +129,20 @@ class TestManagementBlueprintsRequireAuth:
         response = client.open(path, method=method, json={})
         assert response.status_code == 401
 
-    def test_health_remains_unauthenticated(self, client):
-        response = client.get("/api/health/live")
+    def test_health_probes_remain_unauthenticated(self, client):
+        assert client.get("/api/health/live").status_code == 200
+        assert client.get("/api/health/ready").status_code == 200
+
+    def test_health_status_and_metrics_require_key(self, client):
+        assert client.get("/api/health/status").status_code == 401
+        assert client.get("/api/metrics").status_code == 401
+        assert client.get("/api/metrics/json").status_code == 401
+
+    def test_health_status_accepts_valid_key(self, client):
+        response = client.get(
+            "/api/health/status",
+            headers={"Authorization": "Bearer mgmt-secret"},
+        )
         assert response.status_code == 200
 
     def test_valid_key_reaches_handler(self, client):
@@ -157,6 +178,23 @@ class TestEnsureApiKey:
         assert generated.startswith("impetus-")
         assert key_file.read_text(encoding="utf-8").strip() == generated
         assert oct(key_file.stat().st_mode & 0o777) == "0o600"
+        assert oct(key_file.parent.stat().st_mode & 0o777) == "0o700"
+
+    def test_refuses_symlink_key_file(self, monkeypatch, tmp_path):
+        real = tmp_path / "real_key"
+        real.write_text("symlink-target-key\n", encoding="utf-8")
+        key_file = tmp_path / "api_key"
+        key_file.symlink_to(real)
+        monkeypatch.delenv("IMPETUS_API_KEY", raising=False)
+        monkeypatch.setenv("IMPETUS_API_KEY_FILE", str(key_file))
+        monkeypatch.setattr(settings.server, "api_key", None)
+        monkeypatch.setattr(api_key_module, "_in_pytest", lambda: False)
+
+        generated = ensure_api_key()
+        assert generated.startswith("impetus-")
+        assert generated != "symlink-target-key"
+        assert key_file.is_symlink()
+        assert real.read_text(encoding="utf-8").strip() == "symlink-target-key"
 
     def test_does_not_print_key(self, monkeypatch, tmp_path, capsys):
         key_file = tmp_path / "api_key"

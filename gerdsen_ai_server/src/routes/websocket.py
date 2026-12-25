@@ -2,28 +2,44 @@
 WebSocket handlers for real-time updates
 """
 
+import sys
 import threading
 import time
 
 import psutil
 from flask import request
+from flask_socketio import ConnectionRefusedError as SocketIOConnectionRefused
 from flask_socketio import emit, join_room, leave_room
 from loguru import logger
 
+from ..auth import api_key as api_key_auth
 from ..utils.error_recovery import ErrorType, error_recovery_service
 from ..utils.hardware_detector import get_thermal_state
 from ..utils.metal_monitor import metal_monitor
 
 
-def register_handlers(socketio, app_state):
-    """Register WebSocket event handlers"""
+def register_handlers(socketio, app_state, *, start_background: bool | None = None):
+    """Register WebSocket event handlers.
+
+    Background metric/hardware threads are skipped under pytest unless
+    ``start_background`` is forced True.
+    """
+    if start_background is None:
+        start_background = "pytest" not in sys.modules
 
     # Store socketio instance for use by other modules
     app_state['socketio'] = socketio
 
+    def _session_authenticated() -> bool:
+        return request.sid in app_state.get("active_sessions", {})
+
     @socketio.on('connect')
-    def handle_connect():
-        """Handle client connection"""
+    def handle_connect(auth=None):
+        """Handle client connection. Requires a valid API key."""
+        if not api_key_auth.verify_socket_auth(auth):
+            logger.warning("Rejected unauthenticated Socket.IO connection")
+            raise SocketIOConnectionRefused("unauthorized")
+
         client_id = request.sid
         logger.info(f"Client connected: {client_id}")
 
@@ -54,6 +70,9 @@ def register_handlers(socketio, app_state):
     @socketio.on('subscribe')
     def handle_subscribe(data):
         """Subscribe to specific update channels"""
+        if not _session_authenticated():
+            emit('error', {'message': 'unauthorized'})
+            return
         client_id = request.sid
         room = data.get('room')
 
@@ -70,6 +89,9 @@ def register_handlers(socketio, app_state):
     @socketio.on('unsubscribe')
     def handle_unsubscribe(data):
         """Unsubscribe from update channels"""
+        if not _session_authenticated():
+            emit('error', {'message': 'unauthorized'})
+            return
         client_id = request.sid
         room = data.get('room')
 
@@ -83,6 +105,9 @@ def register_handlers(socketio, app_state):
     @socketio.on('get_metrics')
     def handle_get_metrics():
         """Get current metrics on demand"""
+        if not _session_authenticated():
+            emit('error', {'message': 'unauthorized'})
+            return
         metrics = gather_metrics(app_state)
         emit('metrics_update', metrics)
 
@@ -90,6 +115,9 @@ def register_handlers(socketio, app_state):
     @socketio.on('get_hardware_status')
     def handle_get_hardware_status():
         """Get current hardware status"""
+        if not _session_authenticated():
+            emit('error', {'message': 'unauthorized'})
+            return
         hardware_status = gather_hardware_status(app_state)
         emit('hardware_status', hardware_status)
 
@@ -97,6 +125,9 @@ def register_handlers(socketio, app_state):
     @socketio.on('subscribe_download')
     def handle_subscribe_download(data):
         """Subscribe to download progress updates"""
+        if not _session_authenticated():
+            emit('error', {'message': 'unauthorized'})
+            return
         task_id = data.get('task_id')
         if not task_id:
             emit('error', {'message': 'task_id required'})
@@ -126,6 +157,9 @@ def register_handlers(socketio, app_state):
     @socketio.on('unsubscribe_download')
     def handle_unsubscribe_download(data):
         """Unsubscribe from download progress updates"""
+        if not _session_authenticated():
+            emit('error', {'message': 'unauthorized'})
+            return
         task_id = data.get('task_id')
         if task_id:
             room = f'download_{task_id}'
@@ -180,14 +214,14 @@ def register_handlers(socketio, app_state):
                 time.sleep(10)
 
 
-    # Start background threads
-    metrics_thread = threading.Thread(target=metrics_broadcaster, daemon=True)
-    metrics_thread.start()
-
-    hardware_thread = threading.Thread(target=hardware_monitor, daemon=True)
-    hardware_thread.start()
-
-    logger.info("WebSocket handlers registered and background tasks started")
+    if start_background:
+        metrics_thread = threading.Thread(target=metrics_broadcaster, daemon=True)
+        metrics_thread.start()
+        hardware_thread = threading.Thread(target=hardware_monitor, daemon=True)
+        hardware_thread.start()
+        logger.info("WebSocket handlers registered and background tasks started")
+    else:
+        logger.info("WebSocket handlers registered")
 
 
 def gather_metrics(app_state):

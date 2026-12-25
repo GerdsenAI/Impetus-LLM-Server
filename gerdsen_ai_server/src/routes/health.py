@@ -7,9 +7,10 @@ import time
 from datetime import datetime
 
 import psutil
-from flask import Blueprint, current_app
+from flask import Blueprint, current_app, request
 from loguru import logger
 
+from ..auth.api_key import require_api_key
 from ..config.settings import settings
 from ..schemas.health_schemas import (
     DetailedHealthResponse,
@@ -25,6 +26,22 @@ from ..utils.metrics_calculator import metrics_calculator
 from ..utils.validation import create_response
 
 bp = Blueprint('health', __name__)
+
+# Probe endpoints stay public. Status and metrics expose model IDs and counts.
+_PUBLIC_HEALTH_ENDPOINTS = frozenset(
+    {
+        "health.health_check",
+        "health.liveness_check",
+        "health.readiness_check",
+    }
+)
+
+
+@bp.before_request
+def _protect_sensitive_health():
+    if request.endpoint in _PUBLIC_HEALTH_ENDPOINTS:
+        return None
+    return require_api_key()
 
 start_time = datetime.now()
 last_heartbeat = datetime.now()

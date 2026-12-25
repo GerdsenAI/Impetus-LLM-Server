@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from flask import Flask
 from flask_socketio import SocketIO
+from src.config.settings import settings
 from src.routes.websocket import gather_hardware_status, gather_metrics, register_handlers
 
 
@@ -255,6 +256,48 @@ class TestWebSocketHandlers:
 
         session = next(iter(app_state["active_sessions"].values()))
         assert "logs" not in session["rooms"]
+
+
+@pytest.mark.no_auth_bypass
+class TestSocketAuth:
+    """Socket.IO connect requires a valid API key when auth bypass is off."""
+
+    @pytest.fixture
+    def app(self, monkeypatch):
+        monkeypatch.setattr(settings.server, "api_key", "socket-secret")
+        app = Flask(__name__)
+        app.config["TESTING"] = True
+        app_state = {
+            "loaded_models": {},
+            "hardware_info": {"chip_type": "M2 Pro"},
+            "metrics": {},
+            "active_sessions": {},
+            "socketio": None,
+        }
+        app.config["app_state"] = app_state
+        socketio = SocketIO(app, async_mode="threading")
+        with patch("src.routes.websocket.threading"):
+            register_handlers(socketio, app_state)
+        return app, socketio, app_state
+
+    def test_connect_rejects_missing_auth(self, app):
+        flask_app, socketio, app_state = app
+        try:
+            client = socketio.test_client(flask_app)
+        except Exception:
+            assert app_state["active_sessions"] == {}
+            return
+        assert client.is_connected() is False
+        assert app_state["active_sessions"] == {}
+
+    def test_connect_accepts_auth_token(self, app):
+        flask_app, socketio, app_state = app
+        client = socketio.test_client(flask_app, auth={"token": "socket-secret"})
+        assert client.is_connected() is True
+        assert len(app_state["active_sessions"]) == 1
+        received = client.get_received()
+        assert any(event["name"] == "hardware_info" for event in received)
+        client.disconnect()
 
 
 class TestGatherMetrics:

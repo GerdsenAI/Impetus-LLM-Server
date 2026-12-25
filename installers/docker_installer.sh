@@ -21,6 +21,7 @@ INSTALL_DIR="$HOME/impetus-docker"
 COMPOSE_PROJECT="impetus"
 DEFAULT_MODEL="mlx-community/Mistral-7B-Instruct-v0.3-4bit"
 API_KEY=""
+GRAFANA_PASSWORD=""
 EXPOSE_PORT="8080"
 DASHBOARD_PORT="5173"
 
@@ -139,11 +140,14 @@ setup_directory() {
 generate_config() {
     print_section "Generating Configuration"
     
-    # Generate API key if not provided
+    # Generate API key if not provided (never printed)
     if [[ -z "$API_KEY" ]]; then
         API_KEY=$(openssl rand -hex 32)
-        echo "Generated API key: $API_KEY"
-        echo -e "${YELLOW}⚠️  Please save this API key securely!${NC}"
+        echo "Generated API key and wrote it to config/.env (mode 600). The key is not printed."
+    fi
+    if [[ -z "$GRAFANA_PASSWORD" ]]; then
+        GRAFANA_PASSWORD=$(openssl rand -hex 16)
+        echo "Generated Grafana password and wrote it to config/.env as GRAFANA_PASSWORD (not printed)."
     fi
     
     # Create environment file for Docker
@@ -153,11 +157,13 @@ COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT
 
 # Server Configuration
 IMPETUS_ENVIRONMENT=production
+# Bind all interfaces *inside* the container. Host publishing is loopback-only.
 IMPETUS_HOST=0.0.0.0
 IMPETUS_PORT=8080
 IMPETUS_API_KEY=$API_KEY
 IMPETUS_DEFAULT_MODEL=$DEFAULT_MODEL
 IMPETUS_PERFORMANCE_MODE=balanced
+GRAFANA_PASSWORD=$GRAFANA_PASSWORD
 
 # Paths (container paths)
 IMPETUS_LOG_DIR=/app/logs
@@ -175,8 +181,9 @@ CPU_LIMIT=4
 # Logging
 IMPETUS_LOG_LEVEL=INFO
 EOL
+    chmod 600 config/.env
     
-    echo "✓ Configuration generated"
+    echo "✓ Configuration generated (secrets stored in config/.env, mode 600)"
 }
 
 create_docker_compose() {
@@ -191,9 +198,10 @@ version: '3.8'
 services:
   impetus-server:
     ports:
-      - "$EXPOSE_PORT:8080"
+      - "127.0.0.1:$EXPOSE_PORT:8080"
     environment:
       - IMPETUS_API_KEY=$API_KEY
+      - IMPETUS_HOST=0.0.0.0
       - IMPETUS_DEFAULT_MODEL=$DEFAULT_MODEL
       - IMPETUS_PERFORMANCE_MODE=balanced
       - IMPETUS_LOG_LEVEL=INFO
@@ -224,10 +232,10 @@ services:
 
   # Optional: Add reverse proxy
   nginx:
-    image: nginx:alpine
+    image: nginx:1.27.4-alpine
     ports:
-      - "80:80"
-      - "443:443"
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
     volumes:
       - ./config/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./config/ssl:/etc/nginx/ssl:ro
@@ -239,9 +247,9 @@ services:
 
   # Optional: Add monitoring
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v2.55.1
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
@@ -255,14 +263,14 @@ services:
       - monitoring
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:11.4.0
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./config/grafana:/etc/grafana/provisioning:ro
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SECURITY_ADMIN_PASSWORD=$GRAFANA_PASSWORD
     depends_on:
       - prometheus
     restart: unless-stopped
@@ -273,6 +281,7 @@ volumes:
   prometheus_data:
   grafana_data:
 EOL
+    chmod 600 docker-compose.override.yml
     
     echo "✓ Docker Compose override created"
 }
@@ -592,14 +601,14 @@ run_health_check() {
     # Test API endpoints
     echo "Testing API endpoints..."
     
-    if curl -f http://localhost:$EXPOSE_PORT/api/health/status > /dev/null 2>&1; then
+    if curl -f -H "Authorization: Bearer $API_KEY" http://localhost:$EXPOSE_PORT/api/health/status > /dev/null 2>&1; then
         echo "✓ Health status endpoint working"
     else
         echo "❌ Health status endpoint failed"
         return 1
     fi
     
-    if curl -f http://localhost:$EXPOSE_PORT/v1/models > /dev/null 2>&1; then
+    if curl -f -H "Authorization: Bearer $API_KEY" http://localhost:$EXPOSE_PORT/v1/models > /dev/null 2>&1; then
         echo "✓ OpenAI API endpoint working"
     else
         echo "❌ OpenAI API endpoint failed"
@@ -621,8 +630,8 @@ ${GREEN}╔═══════════════════════
 ${BLUE}📋 Installation Summary:${NC}
 ─────────────────────────
 • Installation Directory: $INSTALL_DIR
-• API Key: $API_KEY
-• Server Port: $EXPOSE_PORT
+• API key / Grafana password: stored in $INSTALL_DIR/config/.env (mode 600, not printed)
+• Server Port: 127.0.0.1:$EXPOSE_PORT
 
 ${BLUE}🌐 Service Endpoints:${NC}
 ─────────────────────────
@@ -662,17 +671,18 @@ ${BLUE}🔌 Optional Features:${NC}
 
 ${BLUE}🚀 Next Steps:${NC}
 ─────────────────────────
-1. Download a model: curl -X POST http://localhost:$EXPOSE_PORT/api/models/download \\
-   -H "Authorization: Bearer $API_KEY" \\
+1. Read the API key from $INSTALL_DIR/config/.env (IMPETUS_API_KEY). Do not commit that file.
+2. Download a model: curl -X POST http://127.0.0.1:$EXPOSE_PORT/api/models/download \\
+   -H "Authorization: Bearer \$IMPETUS_API_KEY" \\
    -H "Content-Type: application/json" \\
    -d '{"model_id": "$DEFAULT_MODEL", "auto_load": true}'
 
-2. Test chat completion: curl -X POST http://localhost:$EXPOSE_PORT/v1/chat/completions \\
-   -H "Authorization: Bearer $API_KEY" \\
+3. Test chat completion: curl -X POST http://127.0.0.1:$EXPOSE_PORT/v1/chat/completions \\
+   -H "Authorization: Bearer \$IMPETUS_API_KEY" \\
    -H "Content-Type: application/json" \\
    -d '{"model": "$DEFAULT_MODEL", "messages": [{"role": "user", "content": "Hello!"}]}'
 
-3. Visit http://localhost:$EXPOSE_PORT/docs for interactive API documentation
+4. Visit http://127.0.0.1:$EXPOSE_PORT/docs for interactive API documentation
 
 ${GREEN}✨ Impetus LLM Server is now running in Docker! ✨${NC}
 

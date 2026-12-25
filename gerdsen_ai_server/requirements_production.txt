@@ -7,8 +7,8 @@ python-socketio==5.20.0
 eventlet==0.40.4
 
 # API and Data Validation
-pydantic==2.8.2
-pydantic-settings==2.4.0
+pydantic==2.12.0
+pydantic-settings==2.13.0
 
 # Apple Silicon ML Frameworks
 mlx==0.31.0

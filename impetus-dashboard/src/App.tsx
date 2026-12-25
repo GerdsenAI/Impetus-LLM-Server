@@ -7,6 +7,7 @@ import { PerformanceMetrics } from './components/PerformanceMetrics'
 import { DocumentUpload } from './components/DocumentUpload'
 import { ChatInterface } from './components/ChatInterface'
 import { Header } from './components/Header'
+import { API_KEY_CHANGED_EVENT, getApiKey } from './api'
 import './App.css'
 
 interface AppState {
@@ -31,57 +32,73 @@ function App() {
   })
 
   useEffect(() => {
-    // Connect to WebSocket
-    const newSocket = io('/', {
-      transports: ['websocket', 'polling']
-    })
+    let activeSocket: Socket | null = null
 
-    newSocket.on('connect', () => {
-      console.log('Connected to server')
-      setState(prev => ({ ...prev, connected: true }))
-      
-      // Subscribe to updates
-      newSocket.emit('subscribe', { room: 'metrics' })
-      newSocket.emit('subscribe', { room: 'hardware' })
-      newSocket.emit('subscribe', { room: 'models' })
-    })
+    const attach = (newSocket: Socket) => {
+      newSocket.on('connect', () => {
+        console.log('Connected to server')
+        setState(prev => ({ ...prev, connected: true }))
+        newSocket.emit('subscribe', { room: 'metrics' })
+        newSocket.emit('subscribe', { room: 'hardware' })
+        newSocket.emit('subscribe', { room: 'models' })
+      })
 
-    newSocket.on('disconnect', () => {
-      console.log('Disconnected from server')
-      setState(prev => ({ ...prev, connected: false }))
-    })
+      newSocket.on('disconnect', () => {
+        console.log('Disconnected from server')
+        setState(prev => ({ ...prev, connected: false }))
+      })
 
-    newSocket.on('hardware_info', (data) => {
-      setState(prev => ({ ...prev, hardwareInfo: data }))
-    })
+      newSocket.on('connect_error', (error) => {
+        console.warn('Socket connection rejected:', error.message)
+        setState(prev => ({ ...prev, connected: false }))
+      })
 
-    newSocket.on('metrics_update', (data) => {
-      setState(prev => ({ ...prev, metrics: data }))
-    })
+      newSocket.on('hardware_info', (data) => {
+        setState(prev => ({ ...prev, hardwareInfo: data }))
+      })
 
-    newSocket.on('models_update', (data) => {
-      setState(prev => ({ ...prev, loadedModels: data.loaded_models }))
-    })
+      newSocket.on('metrics_update', (data) => {
+        setState(prev => ({ ...prev, metrics: data }))
+      })
 
-    newSocket.on('thermal_warning', (data) => {
-      console.warn('Thermal warning:', data)
-      setState(prev => ({
-        ...prev,
-        notification: {
-          message: `Thermal Warning: ${data.message || 'System temperature is high'}`,
-          type: 'warning'
-        }
-      }))
-      // Auto-dismiss after 5 seconds
-      setTimeout(() => {
-        setState(prev => ({ ...prev, notification: null }))
-      }, 5000)
-    })
+      newSocket.on('models_update', (data) => {
+        setState(prev => ({ ...prev, loadedModels: data.loaded_models }))
+      })
 
-    setSocket(newSocket)
+      newSocket.on('thermal_warning', (data) => {
+        console.warn('Thermal warning:', data)
+        setState(prev => ({
+          ...prev,
+          notification: {
+            message: `Thermal Warning: ${data.message || 'System temperature is high'}`,
+            type: 'warning'
+          }
+        }))
+        setTimeout(() => {
+          setState(prev => ({ ...prev, notification: null }))
+        }, 5000)
+      })
+    }
+
+    const openSocket = () => {
+      activeSocket?.close()
+      const token = getApiKey()
+      const newSocket = io('/', {
+        transports: ['websocket', 'polling'],
+        auth: { token },
+        extraHeaders: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      attach(newSocket)
+      activeSocket = newSocket
+      setSocket(newSocket)
+    }
+
+    openSocket()
+    window.addEventListener(API_KEY_CHANGED_EVENT, openSocket)
 
     return () => {
-      newSocket.close()
+      window.removeEventListener(API_KEY_CHANGED_EVENT, openSocket)
+      activeSocket?.close()
     }
   }, [])
 

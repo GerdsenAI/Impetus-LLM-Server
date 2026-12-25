@@ -64,5 +64,7 @@ def bypass_api_auth(request):
     stack = contextlib.ExitStack()
     for mod in _auth_modules():
         stack.enter_context(patch.object(mod, "verify_api_key", return_value=True))
+        stack.enter_context(patch.object(mod, "verify_socket_auth", return_value=True))
+        stack.enter_context(patch.object(mod, "verify_bearer_token", return_value=True))
     with stack:
         yield

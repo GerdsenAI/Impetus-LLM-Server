@@ -204,6 +204,14 @@ Download models directly from the dashboard!
 - Try a smaller model (Phi-3 mini)
 - Check Activity Monitor for resource usage
 
+## 🔐 Local bind and remote access
+
+The server, dashboard, and Compose publish ports bind **127.0.0.1** by default. Management APIs, `/v1`, Socket.IO, `/api/health/status`, and `/api/metrics` require `Authorization: Bearer <IMPETUS_API_KEY>`. Liveness/readiness probes (`/api/health/live`, `/api/health/ready`) stay unauthenticated.
+
+For remote access, prefer **Tailscale** (`tailscale serve` or bind the Tailscale IP) instead of `IMPETUS_HOST=0.0.0.0`. If you do bind all interfaces, also expand `IMPETUS_CORS_ORIGINS` to explicit `http(s)://host:port` origins (no `*` or `null`).
+
+`python-socketio` 5.20.0 already includes the GHSA-5w7q-77mv-v69f fix (floor 5.16.4).
+
 ## 🤝 Contributing
 
 We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.

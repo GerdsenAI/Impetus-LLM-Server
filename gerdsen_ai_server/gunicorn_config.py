@@ -29,7 +29,8 @@ proc_name = 'impetus-llm-server'
 # Server mechanics
 daemon = False
 pidfile = '/tmp/impetus-llm-server.pid'
-umask = 0
+# Restrict files created by workers. API key writes also fchmod to 0600.
+umask = 0o077
 user = None
 group = None
 tmp_upload_dir = None
