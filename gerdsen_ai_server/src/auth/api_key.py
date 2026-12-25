@@ -59,8 +59,9 @@ def ensure_api_key() -> str:
 
     if persist:
         key_file.parent.mkdir(parents=True, exist_ok=True)
-        key_file.write_text(generated + "\n", encoding="utf-8")
-        os.chmod(key_file, 0o600)
+        fd = os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(generated + "\n")
         logger.info(
             "Generated API key and saved it to {} (the key value is not printed). "
             "Set IMPETUS_API_KEY to override.",
@@ -88,7 +89,7 @@ def verify_api_key() -> bool:
         return False
 
     token = auth_header[7:]
-    return hmac.compare_digest(token, expected)
+    return hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8"))
 
 
 def require_api_key():

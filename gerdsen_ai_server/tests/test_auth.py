@@ -1,6 +1,7 @@
 """API-key authentication: startup generation, fail-closed requests, health exception."""
 
 import json
+import os
 from unittest.mock import patch
 
 import pytest
@@ -54,6 +55,15 @@ class TestVerifyApiKey:
             headers={"Authorization": "Bearer wrong-key"},
         )
         assert response.status_code == 401
+
+    def test_non_ascii_bearer_returns_401(self, client, monkeypatch):
+        monkeypatch.setattr(settings.server, "api_key", "secret-key")
+        response = client.get(
+            "/v1/models",
+            headers={"Authorization": "Bearer naïve-café-key"},
+        )
+        assert response.status_code == 401
+        assert "error" in json.loads(response.data)
 
     def test_configured_key_accepts_valid_bearer(self, client, monkeypatch):
         monkeypatch.setattr(settings.server, "api_key", "secret-key")
@@ -139,7 +149,11 @@ class TestEnsureApiKey:
         monkeypatch.setattr(settings.server, "api_key", None)
         monkeypatch.setattr(api_key_module, "_in_pytest", lambda: False)
 
-        generated = ensure_api_key()
+        previous_umask = os.umask(0)
+        try:
+            generated = ensure_api_key()
+        finally:
+            os.umask(previous_umask)
         assert generated.startswith("impetus-")
         assert key_file.read_text(encoding="utf-8").strip() == generated
         assert oct(key_file.stat().st_mode & 0o777) == "0o600"
