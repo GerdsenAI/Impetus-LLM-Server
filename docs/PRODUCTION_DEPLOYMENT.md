@@ -91,6 +91,7 @@ IMPETUS_PERFORMANCE_MODE=performance
 IMPETUS_MAX_WORKER_MEMORY_MB=8192
 
 # Monitoring
+# docker-compose.yml falls back to Grafana password "admin" if this is unset — override it before exposing Grafana.
 GRAFANA_PASSWORD=secure-grafana-password
 ```
 
@@ -536,6 +537,9 @@ output {
 ```
 
 ## Security Hardening
+
+### Grafana admin password
+`docker-compose.yml` sets `GF_SECURITY_ADMIN_PASSWORD` to `${GRAFANA_PASSWORD:-admin}`. Compose defaults are unchanged; set `GRAFANA_PASSWORD` in `.env` before exposing Grafana, and do not rely on the `admin` fallback.
 
 ### API Key Management
 ```bash

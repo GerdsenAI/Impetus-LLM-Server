@@ -36,6 +36,7 @@ setup(
     },
     include_package_data=True,
     python_requires=">=3.11",
+    license="MIT",
     install_requires=requirements,
     extras_require={
         "dev": [
