@@ -22,7 +22,9 @@ class TestKVCacheManager:
     @pytest.fixture
     def cache_manager(self):
         """Create a test cache manager"""
-        return KVCacheManager(max_memory_gb=1.0, max_conversations=5)
+        manager = KVCacheManager(max_memory_gb=1.0, max_conversations=5)
+        manager.enabled = True
+        return manager
 
     @pytest.fixture
     def mock_mlx_array(self):

@@ -220,7 +220,10 @@ class TestPerformanceRegression:
 
     def test_cache_performance(self):
         """Test KV cache improves multi-turn performance"""
-        from src.inference.kv_cache_manager import KVCacheManager
+        from src.inference.kv_cache_manager import MLX_AVAILABLE, KVCacheManager
+
+        if not MLX_AVAILABLE:
+            pytest.skip("KV cache performance checks require MLX")
 
         manager = KVCacheManager(max_memory_gb=1.0)
 
@@ -476,7 +479,10 @@ class TestMemoryEfficiency:
 
     def test_cache_memory_limits(self):
         """Test cache respects memory limits"""
-        from src.inference.kv_cache_manager import KVCacheManager
+        from src.inference.kv_cache_manager import MLX_AVAILABLE, KVCacheManager
+
+        if not MLX_AVAILABLE:
+            pytest.skip("KV cache memory checks require MLX")
 
         # Small cache for testing
         manager = KVCacheManager(max_memory_gb=0.1, max_conversations=2)

@@ -119,8 +119,8 @@ class TestMLXModel:
         )
 
     @patch('src.model_loaders.mlx_loader.MLX_AVAILABLE', True)
-    @patch('src.model_loaders.mlx_loader.mx.metal.clear_cache')
-    def test_unload(self, mock_clear_cache, mlx_model):
+    @patch('src.model_loaders.mlx_loader.mx')
+    def test_unload(self, mock_mx, mlx_model):
         """Test model unloading"""
         # Set up loaded model
         mlx_model.loaded = True
@@ -134,7 +134,7 @@ class TestMLXModel:
         assert not mlx_model.loaded
         assert mlx_model.model_instance is None
         assert mlx_model.tokenizer_instance is None
-        mock_clear_cache.assert_called_once()
+        mock_mx.metal.clear_cache.assert_called_once()
 
     def test_generate_not_loaded(self, mlx_model):
         """Test generation when model not loaded"""
