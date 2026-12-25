@@ -2,6 +2,7 @@
 Unit tests for MLX GPU embedding model loader (model_loaders/mlx_embedding_loader.py).
 """
 
+import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -51,12 +52,18 @@ class TestMLXEmbeddingModel:
         assert info["max_seq_length"] == 128
         assert info["model_name"] == "test-model"
 
-    @patch("src.model_loaders.mlx_embedding_loader.MLX_AVAILABLE", False)
     def test_load_raises_without_mlx(self, model):
         """load raises EmbeddingError when MLX not available."""
         from src.model_loaders.base import EmbeddingError
 
-        with pytest.raises(EmbeddingError, match="MLX is not installed"):
+        # Patch the module the class actually lives in. src.* and
+        # gerdsen_ai_server.src.* can be distinct objects until conftest aliases
+        # them, so a string @patch("src....MLX_AVAILABLE") can miss load().
+        module = sys.modules[type(model).__module__]
+        with (
+            patch.object(module, "MLX_AVAILABLE", False),
+            pytest.raises(EmbeddingError, match="MLX is not installed"),
+        ):
             model.load()
 
 

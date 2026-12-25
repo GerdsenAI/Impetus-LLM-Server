@@ -31,6 +31,8 @@ def pytest_configure(config):
 
     with contextlib.suppress(Exception):
         import gerdsen_ai_server.src.model_loaders.mlx_loader
+    with contextlib.suppress(Exception):
+        import gerdsen_ai_server.src.model_loaders.mlx_embedding_loader
 
     with contextlib.suppress(Exception):
         import gerdsen_ai_server.src.auth.api_key  # noqa: F401
