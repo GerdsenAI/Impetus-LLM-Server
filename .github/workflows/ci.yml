@@ -55,6 +55,10 @@ jobs:
     runs-on: macos-latest
     strategy:
       fail-fast: false
+      # Public GitHub-hosted macOS runners often time out queued jobs after
+      # ~25 minutes. One matrix job at a time avoids 3.11/3.12 being cancelled
+      # while waiting beside 3.13.
+      max-parallel: 1
       matrix:
         python-version: ['3.11', '3.12', '3.13']
     
