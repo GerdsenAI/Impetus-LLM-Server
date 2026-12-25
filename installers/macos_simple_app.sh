@@ -43,7 +43,7 @@ echo "Copying project files..."
 cp -r gerdsen_ai_server "$RESOURCES_DIR/"
 cp -r impetus-dashboard "$RESOURCES_DIR/"
 cp -r docs "$RESOURCES_DIR/"
-cp README.md LICENSE "$RESOURCES_DIR/" 2>/dev/null || true
+cp README.md LICENSE THIRD_PARTY_NOTICES.md "$RESOURCES_DIR/" 2>/dev/null || true
 
 # Create the main executable
 cat > "$MACOS_DIR/Impetus" << 'EOF'

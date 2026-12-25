@@ -69,6 +69,7 @@ impetus-server = "src.main:main"
 [tool.setuptools]
 package-dir = {"" = "gerdsen_ai_server"}
 packages = ["src"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 
 [tool.setuptools.package-data]
 "*" = ["*.json", "*.yaml", "*.yml", "*.html", "*.css", "*.js"]
