@@ -1,5 +1,6 @@
 """API-key authentication: startup generation, fail-closed requests, health exception."""
 
+import errno
 import json
 import os
 from unittest.mock import patch
@@ -190,11 +191,11 @@ class TestEnsureApiKey:
         monkeypatch.setattr(settings.server, "api_key", None)
         monkeypatch.setattr(api_key_module, "_in_pytest", lambda: False)
 
-        generated = ensure_api_key()
-        assert generated.startswith("impetus-")
-        assert generated != "symlink-target-key"
+        with pytest.raises(RuntimeError, match="symlink"):
+            ensure_api_key()
         assert key_file.is_symlink()
         assert real.read_text(encoding="utf-8").strip() == "symlink-target-key"
+        assert settings.server.api_key is None
 
     def test_does_not_print_key(self, monkeypatch, tmp_path, capsys):
         key_file = tmp_path / "api_key"
@@ -207,6 +208,51 @@ class TestEnsureApiKey:
         captured = capsys.readouterr()
         assert generated not in captured.out
         assert generated not in captured.err
+
+    def test_loads_restricted_key_without_chmod(self, monkeypatch, tmp_path):
+        key_file = tmp_path / "api_key"
+        key_file.write_text("mounted-key\n", encoding="utf-8")
+        os.chmod(key_file, 0o600)
+        monkeypatch.delenv("IMPETUS_API_KEY", raising=False)
+        monkeypatch.setenv("IMPETUS_API_KEY_FILE", str(key_file))
+        monkeypatch.setattr(settings.server, "api_key", None)
+        monkeypatch.setattr(api_key_module, "_in_pytest", lambda: False)
+
+        def boom(*_args, **_kwargs):
+            raise OSError(errno.EROFS, "Read-only file system")
+
+        monkeypatch.setattr(os, "fchmod", boom)
+        assert ensure_api_key() == "mounted-key"
+
+    def test_loads_key_when_fchmod_fails_on_looser_mode(self, monkeypatch, tmp_path):
+        key_file = tmp_path / "api_key"
+        key_file.write_text("mounted-key\n", encoding="utf-8")
+        os.chmod(key_file, 0o644)
+        monkeypatch.delenv("IMPETUS_API_KEY", raising=False)
+        monkeypatch.setenv("IMPETUS_API_KEY_FILE", str(key_file))
+        monkeypatch.setattr(settings.server, "api_key", None)
+        monkeypatch.setattr(api_key_module, "_in_pytest", lambda: False)
+
+        def boom(*_args, **_kwargs):
+            raise OSError(errno.EROFS, "Read-only file system")
+
+        monkeypatch.setattr(os, "fchmod", boom)
+        assert ensure_api_key() == "mounted-key"
+
+    def test_raises_when_persist_fails(self, monkeypatch, tmp_path):
+        key_file = tmp_path / "api_key"
+        monkeypatch.delenv("IMPETUS_API_KEY", raising=False)
+        monkeypatch.setenv("IMPETUS_API_KEY_FILE", str(key_file))
+        monkeypatch.setattr(settings.server, "api_key", None)
+        monkeypatch.setattr(api_key_module, "_in_pytest", lambda: False)
+
+        def boom(*_args, **_kwargs):
+            raise OSError(errno.EACCES, "Permission denied")
+
+        monkeypatch.setattr(api_key_module, "_write_key_file", boom)
+        with pytest.raises(RuntimeError, match="Could not persist"):
+            ensure_api_key()
+        assert settings.server.api_key is None
 
 
 @pytest.mark.no_auth_bypass

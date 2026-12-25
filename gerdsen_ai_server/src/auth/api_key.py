@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import errno
 import hmac
 import os
 import secrets
+import stat
 import sys
 from pathlib import Path
 
@@ -41,11 +43,25 @@ def _open_nofollow(path: Path, flags: int, mode: int = 0o600) -> int:
     return os.open(path, flags, mode)
 
 
+def _maybe_fchmod(fd: int, mode: int) -> None:
+    """Tighten fd mode when possible; skip if already correct or the FS is read-only."""
+    current = stat.S_IMODE(os.fstat(fd).st_mode)
+    if current == mode:
+        return
+    try:
+        os.fchmod(fd, mode)
+    except OSError as exc:
+        if exc.errno in {errno.EROFS, errno.EPERM, errno.EACCES}:
+            logger.warning("Could not set mode {:o} on API key file (current {:o}): {}", mode, current, exc)
+            return
+        raise
+
+
 def _read_key_file(key_file: Path) -> str:
     fd = _open_nofollow(key_file, os.O_RDONLY)
     transferred = False
     try:
-        os.fchmod(fd, 0o600)
+        _maybe_fchmod(fd, 0o600)
         with os.fdopen(fd, "r", encoding="utf-8") as handle:
             transferred = True
             return handle.read().strip()
@@ -59,7 +75,7 @@ def _write_key_file(key_file: Path, value: str) -> None:
     fd = _open_nofollow(key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     transferred = False
     try:
-        os.fchmod(fd, 0o600)
+        _maybe_fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             transferred = True
             handle.write(value + "\n")
@@ -91,14 +107,12 @@ def ensure_api_key() -> str:
     key_file = _key_file_path()
     persist = not _in_pytest()
     if persist and key_file.is_symlink():
-        logger.error("API key file {} is a symlink; refusing to read or replace it", key_file)
-        persist = False
-    elif persist and key_file.exists():
+        raise RuntimeError(f"API key file {key_file} is a symlink; refusing to use it")
+    if persist and key_file.exists():
         try:
             stored = _read_key_file(key_file)
         except OSError as exc:
-            logger.error("Could not read API key file {}: {}", key_file, exc)
-            stored = ""
+            raise RuntimeError(f"Could not read API key file {key_file}: {exc}") from exc
         if stored:
             settings.server.api_key = stored
             logger.info("Loaded API key from {}", key_file)
@@ -110,13 +124,17 @@ def ensure_api_key() -> str:
     if persist:
         try:
             _write_key_file(key_file, generated)
-            logger.info(
-                "Generated API key and saved it to {} (the key value is not printed). "
-                "Set IMPETUS_API_KEY to override.",
-                key_file,
-            )
         except OSError as exc:
-            logger.error("Could not persist API key to {}: {}", key_file, exc)
+            settings.server.api_key = None
+            raise RuntimeError(
+                f"Could not persist API key to {key_file}: {exc}. "
+                "Set IMPETUS_API_KEY or make the key file writable."
+            ) from exc
+        logger.info(
+            "Generated API key and saved it to {} (the key value is not printed). "
+            "Set IMPETUS_API_KEY to override.",
+            key_file,
+        )
     else:
         logger.info("Generated ephemeral API key for the test environment (not persisted)")
 

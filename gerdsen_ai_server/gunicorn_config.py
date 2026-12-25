@@ -112,11 +112,18 @@ preload_app = True
 max_worker_memory_mb = int(os.getenv('IMPETUS_MAX_WORKER_MEMORY_MB', '4096'))
 
 def post_worker_init(worker):
-    """Monitor worker memory usage."""
-    import psutil
+    """Start per-worker tasks after fork (preload_app=True)."""
     import threading
     import time
-    
+
+    import psutil
+
+    try:
+        from gerdsen_ai_server.src.routes.websocket import start_background_tasks
+    except ImportError:
+        from src.routes.websocket import start_background_tasks
+    start_background_tasks()
+
     def check_memory():
         while True:
             try:
@@ -126,10 +133,10 @@ def post_worker_init(worker):
                     worker.log.warning(f"Worker {worker.pid} memory usage ({mem_mb:.1f}MB) exceeds limit ({max_worker_memory_mb}MB)")
                     os.kill(os.getpid(), signal.SIGTERM)
                     break
-            except:
+            except Exception:
                 break
             time.sleep(30)  # Check every 30 seconds
-    
+
     # Start memory monitoring thread
     monitor_thread = threading.Thread(target=check_memory, daemon=True)
     monitor_thread.start()

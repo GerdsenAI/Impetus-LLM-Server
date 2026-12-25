@@ -44,6 +44,31 @@ class TestWebSocketHandlers:
         flask_app, socketio, _ = app
         return socketio.test_client(flask_app)
 
+    def test_connect_populates_hardware_when_cache_empty(self):
+        """On connect, empty hardware_info is filled via detect_hardware()."""
+        flask_app = Flask(__name__)
+        flask_app.config["TESTING"] = True
+        app_state = {
+            "loaded_models": {},
+            "hardware_info": {},
+            "metrics": {},
+            "active_sessions": {},
+            "socketio": None,
+        }
+        flask_app.config["app_state"] = app_state
+        socketio = SocketIO(flask_app, async_mode="threading")
+        detected = {"chip_type": "M4", "total_memory_gb": 24}
+        with patch("src.routes.websocket.threading"), patch(
+            "src.routes.websocket.detect_hardware", return_value=detected
+        ):
+            register_handlers(socketio, app_state)
+            test_client = socketio.test_client(flask_app)
+        received = test_client.get_received()
+        hardware_events = [e for e in received if e["name"] == "hardware_info"]
+        assert hardware_events[0]["args"][0] == detected
+        assert app_state["hardware_info"] == detected
+        test_client.disconnect()
+
     def test_connect_emits_hardware_info(self, client, app):
         """On connect the server emits a 'hardware_info' event with cached hardware data."""
         _, _, _app_state = app
@@ -257,6 +282,32 @@ class TestWebSocketHandlers:
         session = next(iter(app_state["active_sessions"].values()))
         assert "logs" not in session["rooms"]
 
+    def test_background_tasks_start_once_after_register(self):
+        """create_app registers handlers without threads; start_background_tasks is idempotent."""
+        from src.routes import websocket as ws_mod
+
+        flask_app = Flask(__name__)
+        app_state = {
+            "loaded_models": {},
+            "hardware_info": {},
+            "metrics": {},
+            "active_sessions": {},
+            "socketio": None,
+        }
+        socketio = SocketIO(flask_app, async_mode="threading")
+        previous = dict(ws_mod._runtime)
+        try:
+            ws_mod._runtime["started"] = False
+            with patch("src.routes.websocket.threading.Thread") as mock_thread:
+                mock_thread.return_value.start = MagicMock()
+                register_handlers(socketio, app_state)
+                mock_thread.assert_not_called()
+                ws_mod.start_background_tasks()
+                ws_mod.start_background_tasks()
+                assert mock_thread.call_count == 2
+        finally:
+            ws_mod._runtime.update(previous)
+
 
 @pytest.mark.no_auth_bypass
 class TestSocketAuth:
@@ -284,7 +335,7 @@ class TestSocketAuth:
         flask_app, socketio, app_state = app
         try:
             client = socketio.test_client(flask_app)
-        except Exception:
+        except ConnectionError:
             assert app_state["active_sessions"] == {}
             return
         assert client.is_connected() is False

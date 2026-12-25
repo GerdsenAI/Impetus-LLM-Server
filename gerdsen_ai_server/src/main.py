@@ -175,7 +175,7 @@ def create_app():
     if sio is not None:
         from gerdsen_ai_server.src.routes.websocket import register_handlers
 
-        register_handlers(sio, flask_app.config["app_state"])
+        register_handlers(sio, flask_app.config["app_state"], start_background=False)
 
     return flask_app, sio
 
@@ -228,6 +228,10 @@ def main():
             host = os.getenv("IMPETUS_HOST", "127.0.0.1")
             port = int(os.getenv("IMPETUS_PORT", "8080"))
             print(f"📡 Binding to {host}:{port} (override with IMPETUS_HOST / IMPETUS_PORT)")
+            if SOCKETIO_AVAILABLE:
+                from gerdsen_ai_server.src.routes.websocket import start_background_tasks
+
+                start_background_tasks()
             app.run(host=host, port=port, debug=False, threaded=True, use_reloader=False)
         except KeyboardInterrupt:
             print("🛑 Server stopped by user")

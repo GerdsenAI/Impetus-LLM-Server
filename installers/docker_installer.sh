@@ -139,6 +139,16 @@ setup_directory() {
 
 generate_config() {
     print_section "Generating Configuration"
+
+    # Reuse secrets from a previous install unless the operator overrode them.
+    if [[ -f config/.env ]]; then
+        if [[ -z "$API_KEY" ]]; then
+            API_KEY=$(sed -n 's/^IMPETUS_API_KEY=//p' config/.env | head -n1)
+        fi
+        if [[ -z "$GRAFANA_PASSWORD" ]]; then
+            GRAFANA_PASSWORD=$(sed -n 's/^GRAFANA_PASSWORD=//p' config/.env | head -n1)
+        fi
+    fi
     
     # Generate API key if not provided (never printed)
     if [[ -z "$API_KEY" ]]; then
@@ -403,7 +413,10 @@ scrape_configs:
   - job_name: 'impetus'
     static_configs:
       - targets: ['impetus-server:8080']
-    metrics_path: '/api/health/metrics'
+    metrics_path: '/api/metrics'
+    authorization:
+      type: Bearer
+      credentials: $API_KEY
     scrape_interval: 30s
 
   - job_name: 'docker'
@@ -455,7 +468,7 @@ sleep 10
 if curl -f http://localhost:$EXPOSE_PORT/api/health/live > /dev/null 2>&1; then
     echo "✓ Impetus is running on http://localhost:$EXPOSE_PORT"
     echo "✓ API documentation: http://localhost:$EXPOSE_PORT/docs"
-    echo "✓ Health status: http://localhost:$EXPOSE_PORT/api/health/status"
+    echo "✓ Health live: http://localhost:$EXPOSE_PORT/api/health/live"
 else
     echo "❌ Health check failed. Check logs with: $COMPOSE_CMD logs impetus-server"
     exit 1
@@ -484,8 +497,8 @@ $COMPOSE_CMD ps
 
 echo
 echo "Health check:"
-if curl -f http://localhost:$EXPOSE_PORT/api/health/status 2>/dev/null | jq .; then
-    echo "✓ Server is healthy"
+if curl -fsS http://localhost:$EXPOSE_PORT/api/health/live 2>/dev/null | jq .; then
+    echo "✓ Server is alive"
 else
     echo "❌ Server is not responding"
 fi
@@ -636,7 +649,7 @@ ${BLUE}📋 Installation Summary:${NC}
 ${BLUE}🌐 Service Endpoints:${NC}
 ─────────────────────────
 • API Documentation: http://localhost:$EXPOSE_PORT/docs
-• Health Check: http://localhost:$EXPOSE_PORT/api/health/status
+• Health Check: http://localhost:$EXPOSE_PORT/api/health/live
 • OpenAI API: http://localhost:$EXPOSE_PORT/v1/
 • Prometheus (optional): http://localhost:9090
 • Grafana (optional): http://localhost:3000
@@ -668,6 +681,8 @@ ${BLUE}🔌 Optional Features:${NC}
 ─────────────────────────
 • Nginx proxy: $COMPOSE_CMD --profile proxy up -d
 • Monitoring: $COMPOSE_CMD --profile monitoring up -d
+  GRAFANA_PASSWORD in config/.env applies only when Grafana first creates its DB.
+  Reset an existing volume with: $COMPOSE_CMD exec grafana grafana cli admin reset-admin-password <new>
 
 ${BLUE}🚀 Next Steps:${NC}
 ─────────────────────────

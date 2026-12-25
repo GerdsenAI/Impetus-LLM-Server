@@ -331,8 +331,8 @@ echo "=== Impetus Service Status ==="
 systemctl --no-pager status impetus
 
 echo -e "\n=== API Health Check ==="
-if curl -f http://localhost:8080/api/health/status 2>/dev/null | jq .; then
-    echo "✓ API is healthy"
+if curl -fsS http://localhost:8080/api/health/live 2>/dev/null | jq .; then
+    echo "✓ API is alive"
 else
     echo "❌ API is not responding"
 fi
@@ -381,8 +381,8 @@ else
 fi
 
 echo -e "\n=== API Health Check ==="
-if curl -f http://localhost:8080/api/health/status 2>/dev/null | jq .; then
-    echo "✓ API is healthy"
+if curl -fsS http://localhost:8080/api/health/live 2>/dev/null | jq .; then
+    echo "✓ API is alive"
 else
     echo "❌ API is not responding"
 fi
@@ -461,7 +461,7 @@ ${BLUE}🔧 Management Commands:${NC}
 ${BLUE}🌐 Service Endpoints:${NC}
 ─────────────────────────
 • API Documentation: http://localhost:$SERVICE_PORT/docs
-• Health Check: http://localhost:$SERVICE_PORT/api/health/status
+• Health Check: http://localhost:$SERVICE_PORT/api/health/live
 • OpenAI API: http://localhost:$SERVICE_PORT/v1/
 
 EOF

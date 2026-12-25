@@ -635,7 +635,7 @@ ${BLUE}📋 Installation Summary:${NC}
 ${BLUE}🌐 Service Endpoints:${NC}
 ─────────────────────────
 • API Documentation: http://localhost/docs
-• Health Check: http://localhost/api/health/status
+• Health Check: http://localhost/api/health/live
 • OpenAI API: http://localhost/v1/
 • Admin Panel: http://localhost/
 

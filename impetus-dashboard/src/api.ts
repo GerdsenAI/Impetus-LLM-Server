@@ -1,6 +1,8 @@
 const API_KEY_STORAGE = 'impetus_api_key'
 export const API_KEY_CHANGED_EVENT = 'impetus-api-key-changed'
 
+let memoryKey = ''
+
 function readSessionKey(): string {
   if (typeof window === 'undefined') {
     return ''
@@ -17,6 +19,9 @@ export function getApiKey(): string {
   if (stored) {
     return stored
   }
+  if (memoryKey) {
+    return memoryKey
+  }
   if (import.meta.env.DEV) {
     return import.meta.env.VITE_IMPETUS_API_KEY || ''
   }
@@ -28,6 +33,7 @@ export function setApiKey(key: string, options?: { notify?: boolean }): void {
     return
   }
   const trimmed = key.trim()
+  memoryKey = trimmed
   try {
     if (trimmed) {
       window.sessionStorage.setItem(API_KEY_STORAGE, trimmed)
@@ -35,7 +41,7 @@ export function setApiKey(key: string, options?: { notify?: boolean }): void {
       window.sessionStorage.removeItem(API_KEY_STORAGE)
     }
   } catch {
-    // Ignore quota / private-mode failures; the in-memory Header state still holds the value.
+    // Private mode / quota: keep memoryKey so REST and Socket.IO still authenticate.
   }
   if (options?.notify !== false) {
     window.dispatchEvent(new Event(API_KEY_CHANGED_EVENT))
