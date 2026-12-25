@@ -36,6 +36,7 @@ def _chat_payload(model="test-model", messages=None, **overrides):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.no_auth_bypass
 class TestAuth:
     """Tests for API-key authentication on the OpenAI blueprint."""
 
@@ -57,38 +58,41 @@ class TestAuth:
         """Create test client."""
         return app.test_client()
 
-    def test_no_auth_header_returns_401(self, client):
+    def test_no_auth_header_returns_401(self, client, monkeypatch):
         """A request without an Authorization header must receive 401."""
-        with patch("src.routes.openai_api.settings") as mock_settings:
-            mock_settings.server.api_key = "secret-key"
-            response = client.get("/v1/models")
+        from src.config.settings import settings
+
+        monkeypatch.setattr(settings.server, "api_key", "secret-key")
+        response = client.get("/v1/models")
 
         assert response.status_code == 401
         data = json.loads(response.data)
         assert "error" in data
 
-    def test_invalid_bearer_returns_401(self, client):
+    def test_invalid_bearer_returns_401(self, client, monkeypatch):
         """A request with a wrong Bearer token must receive 401."""
-        with patch("src.routes.openai_api.settings") as mock_settings:
-            mock_settings.server.api_key = "secret-key"
-            response = client.get(
-                "/v1/models",
-                headers={"Authorization": "Bearer wrong-key"},
-            )
+        from src.config.settings import settings
+
+        monkeypatch.setattr(settings.server, "api_key", "secret-key")
+        response = client.get(
+            "/v1/models",
+            headers={"Authorization": "Bearer wrong-key"},
+        )
 
         assert response.status_code == 401
         data = json.loads(response.data)
         assert "error" in data
 
-    def test_valid_bearer_passes(self, client):
+    def test_valid_bearer_passes(self, client, monkeypatch):
         """A request with the correct Bearer token must be accepted."""
-        with patch("src.routes.openai_api.settings") as mock_settings:
-            mock_settings.server.api_key = "secret-key"
-            mock_settings.model.default_model = "default-model"
-            response = client.get(
-                "/v1/models",
-                headers={"Authorization": "Bearer secret-key"},
-            )
+        from src.config.settings import settings
+
+        monkeypatch.setattr(settings.server, "api_key", "secret-key")
+        monkeypatch.setattr(settings.model, "default_model", "default-model")
+        response = client.get(
+            "/v1/models",
+            headers={"Authorization": "Bearer secret-key"},
+        )
 
         assert response.status_code == 200
 
@@ -118,12 +122,6 @@ class TestListModels:
     def client(self, app):
         """Create test client."""
         return app.test_client()
-
-    @pytest.fixture(autouse=True)
-    def disable_auth(self):
-        """Bypass authentication for model-listing tests."""
-        with patch("src.routes.openai_api.verify_api_key", return_value=True):
-            yield
 
     def test_list_models_empty(self, client):
         """When no models are loaded the response should contain the default model."""
@@ -186,12 +184,6 @@ class TestChatCompletions:
     def client(self, app):
         """Create test client."""
         return app.test_client()
-
-    @pytest.fixture(autouse=True)
-    def disable_auth(self):
-        """Bypass authentication for chat-completion tests."""
-        with patch("src.routes.openai_api.verify_api_key", return_value=True):
-            yield
 
     # ---- non-streaming ----
 

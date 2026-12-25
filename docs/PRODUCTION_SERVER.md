@@ -23,7 +23,7 @@ gunicorn --config gunicorn_config.py wsgi:application
 
 ### Environment Variables
 - `IMPETUS_ENVIRONMENT=production` - Enable production mode
-- `IMPETUS_HOST=0.0.0.0` - Bind address (default: 0.0.0.0)
+- `IMPETUS_HOST=127.0.0.1` - Bind address (default: 127.0.0.1). Set `0.0.0.0` only when remote access is intended.
 - `IMPETUS_PORT=8080` - Port number (default: 8080)
 - `IMPETUS_WORKERS=auto` - Number of workers (default: auto-detect)
 - `IMPETUS_LOG_LEVEL=info` - Log level (default: info)

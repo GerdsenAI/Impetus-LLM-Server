@@ -1,9 +1,9 @@
 # Development and Testing Dependencies
 
 # Testing framework
-pytest==8.3.2
-pytest-cov==5.0.0
-pytest-asyncio==0.25.3
+pytest==9.0.3
+pytest-cov==6.0.0
+pytest-asyncio==1.5.0
 pytest-mock==3.14.0
 pytest-dependency==0.6.0
 
@@ -13,7 +13,9 @@ mypy==1.19.1
 
 # Security scanning
 pip-audit==2.10.0
-safety==3.5.2
+# 3.5.2 pinned pydantic<2.10, click<8.2, and psutil~=6.1, which downgraded
+# runtime packages from requirements.txt (pydantic>=2.12, psutil>=7, click>=8.4.2).
+safety==3.8.1
 
 # Development tools
 pre-commit==4.2.0

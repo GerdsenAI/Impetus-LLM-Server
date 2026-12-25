@@ -5,6 +5,7 @@ Document management endpoints — ingest, search, and collection CRUD.
 from flask import Blueprint, jsonify
 from loguru import logger
 
+from ..auth.api_key import require_api_key
 from ..schemas.openai_schemas import (
     DocumentIngestRequest,
     DocumentSearchRequest,
@@ -13,6 +14,12 @@ from ..services.vector_store import vector_store_service
 from ..utils.validation import validate_json
 
 bp = Blueprint("documents", __name__)
+
+
+@bp.before_request
+def check_auth():
+    """Require an API key for all document-management routes."""
+    return require_api_key()
 
 
 @bp.route("/ingest", methods=["POST"])

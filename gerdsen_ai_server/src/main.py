@@ -65,24 +65,22 @@ def create_app():
     except Exception:
         pass
 
+    from gerdsen_ai_server.src.auth.api_key import ensure_api_key
+    from gerdsen_ai_server.src.config.settings import settings
+
     flask_app = Flask(__name__)
-    CORS(flask_app)
+    ensure_api_key()
+    cors_origins = settings.server.cors_origins
+    CORS(flask_app, origins=cors_origins, supports_credentials=False)
 
     # Initialize SocketIO in threading mode for Python 3.13 compatibility
     sio = None
     global SOCKETIO_AVAILABLE
     try:
         from flask_socketio import SocketIO
-        # Secure CORS configuration - only allow specific origins
-        allowed_origins = [
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
-            "http://localhost:3000",
-            "http://127.0.0.1:3000"
-        ]
-        sio = SocketIO(flask_app, cors_allowed_origins=allowed_origins, async_mode="threading")
+        sio = SocketIO(flask_app, cors_allowed_origins=cors_origins, async_mode="threading")
         SOCKETIO_AVAILABLE = True
-        print("📡 SocketIO initialized with threading mode and secure CORS")
+        print("📡 SocketIO initialized with threading mode and restricted CORS")
     except Exception:
         SOCKETIO_AVAILABLE = False
         print("⚠️  SocketIO not available, running Flask-only mode")
@@ -199,10 +197,12 @@ def main():
         print("🏭 Starting in production mode with gunicorn...")
         try:
             import subprocess
+            host = os.getenv("IMPETUS_HOST", "127.0.0.1")
+            port = os.getenv("IMPETUS_PORT", "8080")
             cmd = [
                 "gunicorn",
                 "--config", "gunicorn_config.py",
-                "--bind", "127.0.0.1:8080",  # Secure local binding
+                "--bind", f"{host}:{port}",
                 "--workers", "4",
                 "--worker-class", "eventlet",
                 "--worker-connections", "1000",
@@ -217,8 +217,10 @@ def main():
     else:
         print("🔧 Starting in development mode with Flask dev server...")
         try:
-            # Use Flask's built-in server with threading for development only
-            app.run(host="127.0.0.1", port=8080, debug=False, threaded=True, use_reloader=False)
+            host = os.getenv("IMPETUS_HOST", "127.0.0.1")
+            port = int(os.getenv("IMPETUS_PORT", "8080"))
+            print(f"📡 Binding to {host}:{port} (override with IMPETUS_HOST / IMPETUS_PORT)")
+            app.run(host=host, port=port, debug=False, threaded=True, use_reloader=False)
         except KeyboardInterrupt:
             print("🛑 Server stopped by user")
         except Exception as e:

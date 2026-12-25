@@ -128,9 +128,9 @@ The project now uses the latest versions:
 
 ```bash
 # MLX Framework (Apple Silicon ML)
-mlx==0.28.0               # Latest Apple ML framework
-mlx-lm==0.26.3            # Language model support
-mlx-metal==0.28.0         # Metal GPU acceleration
+mlx==0.31.0               # Apple ML framework
+mlx-lm==0.30.7            # Language model support
+mlx-metal==0.31.0         # Metal GPU acceleration
 
 # Menu Bar Application
 rumps==0.4.0              # macOS menu bar framework
@@ -138,21 +138,21 @@ pyobjc-core==11.1         # Python-Objective-C bridge
 pyobjc-framework-Cocoa==11.1  # Cocoa framework bindings
 
 # Server Framework
-flask==3.0.3              # Web framework
+flask==3.1.3              # Web framework
 gunicorn==23.0.0          # Production WSGI server
 psutil==7.0.0             # System monitoring
 ```
 
 ### API Usage
 
-The server auto-generates an API key on the first `/v1/*` request and prints it to the console. Save this key for subsequent requests.
+Set `IMPETUS_API_KEY` or read the key generated at startup from `~/.impetus/api_key`. Management APIs (`/api/models`, `/api/documents`, `/api/hardware`) and `/v1/*` require `Authorization: Bearer <key>`.
 
 ```python
 from openai import OpenAI
 
 client = OpenAI(
     base_url="http://localhost:8080/v1",
-    api_key="impetus-<key-from-server-console>"  # Check server console output
+    api_key="impetus-<your-key>"  # IMPETUS_API_KEY or ~/.impetus/api_key
 )
 
 response = client.chat.completions.create(
@@ -161,7 +161,7 @@ response = client.chat.completions.create(
 )
 ```
 
-> **Tip**: Set `IMPETUS_API_KEY=my-secret-key` as an environment variable for a persistent key that won't change on restart.
+> **Tip**: Set `IMPETUS_API_KEY` for a persistent key. If unset, the server writes one to `~/.impetus/api_key` at startup and does not print it.
 
 ### Configuration
 

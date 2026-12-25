@@ -128,20 +128,15 @@ All registered in `create_app()`:
 
 ### API Key Authentication
 
-The server auto-generates a secure API key on the **first request** to any `/v1/*` endpoint. The key is printed to the server console:
+The server requires a Bearer API key on `/v1/*` and all `/api` management blueprints (`/api/models`, `/api/documents`, `/api/hardware`). Health endpoints (`/api/health*`, `/api/metrics*`) stay unauthenticated.
 
-```
-🔑 Generated API key: impetus-<random-token>
-💡 Save this key for future API requests!
+If `IMPETUS_API_KEY` is unset at startup, the server generates a key and writes it to `~/.impetus/api_key` (mode `0600`). The key value is **not** printed. Override the file path with `IMPETUS_API_KEY_FILE`.
+
+```bash
+IMPETUS_API_KEY=my-secret-key python gerdsen_ai_server/src/main.py
 ```
 
-- All subsequent `/v1/*` requests require `Authorization: Bearer <key>`
-- The key changes every time the server restarts
-- To set a persistent key, use the `IMPETUS_API_KEY` environment variable:
-  ```bash
-  IMPETUS_API_KEY=my-secret-key python gerdsen_ai_server/src/main.py
-  ```
-- The first request to `/v1/*` after startup (before auth is generated) will succeed without a key
+Requests without a valid `Authorization: Bearer <key>` header receive `401`. The first request never mints or accepts an empty key.
 
 ### Loading Local MLX Models
 
@@ -194,5 +189,5 @@ GitHub Actions (`.github/workflows/ci.yml`):
 - Tests require `conftest.py` in `gerdsen_ai_server/tests/` for module namespace aliasing — without it, pytest can't resolve `src.*` imports
 - Pydantic v2 is used — validators use `@field_validator` (not the deprecated `@validator`)
 - The `.env` file must only contain `IMPETUS_`-prefixed vars, or the `Settings` class needs `extra="ignore"` in its `model_config` — otherwise Pydantic rejects unknown env vars and all route blueprints fail to register silently
-- The API key is auto-generated on the first `/v1/*` request and printed to the server console — it changes on every restart (set `IMPETUS_API_KEY` for persistence)
+- The API key is generated at startup and persisted to `~/.impetus/api_key` when `IMPETUS_API_KEY` is unset — it is never printed and never accepted as a first unauthenticated request
 - macOS reports high `memory.percent` due to filesystem caching — memory checks should use `available` GB rather than `percent` to avoid false rejections on Apple Silicon

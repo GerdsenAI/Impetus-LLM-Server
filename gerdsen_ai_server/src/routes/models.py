@@ -8,6 +8,7 @@ import psutil
 from flask import Blueprint, current_app, jsonify, request
 from loguru import logger
 
+from ..auth.api_key import require_api_key
 from ..config.settings import settings
 from ..inference.kv_cache_manager import kv_cache_manager
 from ..services.benchmark_service import benchmark_service
@@ -19,6 +20,12 @@ from ..utils.error_responses import ErrorResponse, handle_error
 from ..utils.mmap_loader import mmap_loader
 
 bp = Blueprint("models", __name__)
+
+
+@bp.before_request
+def check_auth():
+    """Require an API key for all model-management routes."""
+    return require_api_key()
 
 
 @with_error_recovery(ErrorType.MODEL_LOAD_FAILURE, max_retries=2)

@@ -6,11 +6,18 @@ import psutil
 from flask import Blueprint, current_app, jsonify
 from loguru import logger
 
+from ..auth.api_key import require_api_key
 from ..config.settings import settings
 from ..utils.hardware_detector import detect_hardware, get_thermal_state
 from ..utils.metal_monitor import metal_monitor
 
 bp = Blueprint('hardware', __name__)
+
+
+@bp.before_request
+def check_auth():
+    """Require an API key for all hardware-management routes."""
+    return require_api_key()
 
 
 @bp.route('/info', methods=['GET'])

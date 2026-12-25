@@ -11,7 +11,7 @@ pytestmark = [pytest.mark.e2e]
 
 
 class TestAuthErrors:
-    """Authentication error scenarios on /v1 endpoints."""
+    """Authentication error scenarios on /v1 and management endpoints."""
 
     def test_no_auth_header(self, e2e_server, base_url):
         """POST /v1/chat/completions without auth returns 401."""
@@ -45,6 +45,15 @@ class TestAuthErrors:
         """GET /api/health does NOT require authentication."""
         r = requests.get(f"{base_url}/api/health", timeout=5)
         assert r.status_code == 200
+
+    def test_models_load_requires_auth(self, e2e_server, base_url):
+        """POST /api/models/load without auth returns 401."""
+        r = requests.post(
+            f"{base_url}/api/models/load",
+            json={"model_id": "any-model"},
+            timeout=10,
+        )
+        assert r.status_code == 401
 
 
 class TestRequestValidation:
@@ -112,29 +121,32 @@ class TestRequestValidation:
 class TestModelManagementErrors:
     """Model management error scenarios."""
 
-    def test_unload_nonexistent_model(self, e2e_server, base_url):
+    def test_unload_nonexistent_model(self, e2e_server, base_url, auth_headers):
         """POST /api/models/unload with unknown model returns 404."""
         r = requests.post(
             f"{base_url}/api/models/unload",
             json={"model_id": "nonexistent/model-xyz"},
+            headers=auth_headers,
             timeout=10,
         )
         assert r.status_code == 404
 
-    def test_load_missing_model_id(self, e2e_server, base_url):
+    def test_load_missing_model_id(self, e2e_server, base_url, auth_headers):
         """POST /api/models/load without model_id returns 400."""
         r = requests.post(
             f"{base_url}/api/models/load",
             json={},
+            headers=auth_headers,
             timeout=10,
         )
         assert r.status_code == 400
 
-    def test_invalid_performance_mode(self, e2e_server, base_url):
+    def test_invalid_performance_mode(self, e2e_server, base_url, auth_headers):
         """POST /api/hardware/performance-mode with invalid mode returns 400."""
         r = requests.post(
             f"{base_url}/api/hardware/performance-mode",
             json={"mode": "turbo"},
+            headers=auth_headers,
             timeout=10,
         )
         assert r.status_code == 400

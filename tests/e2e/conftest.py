@@ -142,6 +142,7 @@ def loaded_model(e2e_server, base_url, auth_headers):
     r = requests.post(
         f"{base_url}/api/models/load",
         json={"model_id": model_id},
+        headers=auth_headers,
         timeout=E2E_TIMEOUT,
     )
     # Accept both success and already_loaded
@@ -152,7 +153,7 @@ def loaded_model(e2e_server, base_url, auth_headers):
     )
 
     # Verify via models list
-    r = requests.get(f"{base_url}/api/models/list", timeout=10)
+    r = requests.get(f"{base_url}/api/models/list", headers=auth_headers, timeout=10)
     assert r.status_code == 200
     models = r.json().get("models", [])
     assert any(m["id"] == model_id and m["loaded"] for m in models), (
@@ -165,6 +166,7 @@ def loaded_model(e2e_server, base_url, auth_headers):
     requests.post(
         f"{base_url}/api/models/unload",
         json={"model_id": model_id},
+        headers=auth_headers,
         timeout=30,
     )
 
