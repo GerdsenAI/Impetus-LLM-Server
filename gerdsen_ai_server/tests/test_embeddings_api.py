@@ -55,9 +55,8 @@ def _post_embeddings(client, data, api_key="test-key"):
 
 class TestEmbeddingsEndpoint:
 
-    @patch("src.routes.openai_api.verify_api_key", return_value=True)
     @patch("src.model_loaders.compute_dispatcher.compute_dispatcher")
-    def test_single_string_input(self, mock_cd, mock_auth, client):
+    def test_single_string_input(self, mock_cd, client):
         mock_cd.embed.return_value = [[0.1, 0.2, 0.3]]
 
         resp = _post_embeddings(client, {"input": "Hello world", "model": "all-MiniLM-L6-v2"})
@@ -72,9 +71,8 @@ class TestEmbeddingsEndpoint:
         assert "usage" in data
         assert data["usage"]["prompt_tokens"] > 0
 
-    @patch("src.routes.openai_api.verify_api_key", return_value=True)
     @patch("src.model_loaders.compute_dispatcher.compute_dispatcher")
-    def test_list_input(self, mock_cd, mock_auth, client):
+    def test_list_input(self, mock_cd, client):
         mock_cd.embed.return_value = [[0.1], [0.2]]
 
         resp = _post_embeddings(client, {
@@ -87,25 +85,22 @@ class TestEmbeddingsEndpoint:
         assert data["data"][0]["index"] == 0
         assert data["data"][1]["index"] == 1
 
-    @patch("src.routes.openai_api.verify_api_key", return_value=True)
     @patch("src.model_loaders.compute_dispatcher.compute_dispatcher")
-    def test_unknown_model_returns_404(self, mock_cd, mock_auth, client):
+    def test_unknown_model_returns_404(self, mock_cd, client):
         mock_cd.embed.side_effect = Exception("Unknown embedding model: 'fake-model'")
 
         resp = _post_embeddings(client, {"input": "hi", "model": "fake-model"})
         assert resp.status_code == 404
 
-    @patch("src.routes.openai_api.verify_api_key", return_value=True)
     @patch("src.model_loaders.compute_dispatcher.compute_dispatcher")
-    def test_no_backend_returns_503(self, mock_cd, mock_auth, client):
+    def test_no_backend_returns_503(self, mock_cd, client):
         mock_cd.embed.side_effect = Exception("No embedding backend available")
 
         resp = _post_embeddings(client, {"input": "hi"})
         assert resp.status_code == 503
 
-    @patch("src.routes.openai_api.verify_api_key", return_value=True)
     @patch("src.model_loaders.compute_dispatcher.compute_dispatcher")
-    def test_server_error_returns_500(self, mock_cd, mock_auth, client):
+    def test_server_error_returns_500(self, mock_cd, client):
         mock_cd.embed.side_effect = RuntimeError("GPU out of memory")
 
         resp = _post_embeddings(client, {"input": "hi"})
@@ -113,9 +108,8 @@ class TestEmbeddingsEndpoint:
         data = resp.get_json()
         assert "error" in data
 
-    @patch("src.routes.openai_api.verify_api_key", return_value=True)
     @patch("src.model_loaders.compute_dispatcher.compute_dispatcher")
-    def test_token_counting(self, mock_cd, mock_auth, client):
+    def test_token_counting(self, mock_cd, client):
         mock_cd.embed.return_value = [[0.5]]
 
         resp = _post_embeddings(client, {"input": "one two three four five"})
@@ -123,9 +117,8 @@ class TestEmbeddingsEndpoint:
         assert data["usage"]["prompt_tokens"] == 5
         assert data["usage"]["total_tokens"] == 5
 
-    @patch("src.routes.openai_api.verify_api_key", return_value=True)
     @patch("src.model_loaders.compute_dispatcher.compute_dispatcher")
-    def test_dimension_truncation(self, mock_cd, mock_auth, client):
+    def test_dimension_truncation(self, mock_cd, client):
         mock_cd.embed.return_value = [[0.1, 0.2, 0.3, 0.4, 0.5]]
 
         resp = _post_embeddings(client, {
@@ -135,9 +128,8 @@ class TestEmbeddingsEndpoint:
         data = resp.get_json()
         assert len(data["data"][0]["embedding"]) == 3
 
-    @patch("src.routes.openai_api.verify_api_key", return_value=True)
     @patch("src.model_loaders.compute_dispatcher.compute_dispatcher")
-    def test_base64_encoding(self, mock_cd, mock_auth, client):
+    def test_base64_encoding(self, mock_cd, client):
         mock_cd.embed.return_value = [[1.0, 2.0, 3.0]]
 
         resp = _post_embeddings(client, {
@@ -149,14 +141,12 @@ class TestEmbeddingsEndpoint:
         # base64 returns a string, not a list
         assert isinstance(embedding, str)
 
-    @patch("src.routes.openai_api.verify_api_key", return_value=True)
-    def test_missing_input_returns_400(self, mock_auth, client):
+    def test_missing_input_returns_400(self, client):
         resp = _post_embeddings(client, {"model": "all-MiniLM-L6-v2"})
         assert resp.status_code == 400
 
-    @patch("src.routes.openai_api.verify_api_key", return_value=True)
     @patch("src.model_loaders.compute_dispatcher.compute_dispatcher")
-    def test_response_matches_openai_format(self, mock_cd, mock_auth, client):
+    def test_response_matches_openai_format(self, mock_cd, client):
         mock_cd.embed.return_value = [[0.1, 0.2]]
 
         resp = _post_embeddings(client, {"input": "hello"})

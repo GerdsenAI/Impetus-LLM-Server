@@ -12,22 +12,16 @@ Impetus LLM Server provides a RESTful API with OpenAI-compatible endpoints for s
 
 ### Authentication
 
-The server auto-generates a secure API key on the **first request** to any `/v1/*` endpoint. The key is printed to the server console:
+Set `IMPETUS_API_KEY` or let the server generate a key at startup and persist it to `~/.impetus/api_key` (mode `0600`). The key is never printed to stdout, and unauthenticated requests are rejected.
 
-```
-🔑 Generated API key: impetus-<random-token>
-💡 Save this key for future API requests!
-```
-
-All subsequent `/v1/*` requests require Bearer token authentication:
+All `/v1/*` requests and `/api` management routes (`/api/models`, `/api/documents`, `/api/hardware`) require Bearer token authentication:
 
 ```http
-Authorization: Bearer impetus-<your-generated-key>
+Authorization: Bearer impetus-<your-key>
 ```
 
-- The key changes on every server restart
-- To set a persistent key, use the `IMPETUS_API_KEY` environment variable
-- The `/api/*` endpoints (health, models management, hardware) do **not** require authentication
+- Health endpoints (`/api/health*`, `/api/metrics*`) remain unauthenticated
+- Override the persisted key path with `IMPETUS_API_KEY_FILE`
 
 ### Interactive Documentation
 - **Swagger UI**: Available at `/docs` or `/api/docs`

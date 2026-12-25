@@ -204,15 +204,20 @@ def setup():
 
 @cli.command()
 @click.option('--check', is_flag=True, help='Check server status without starting')
-@click.option('--port', default=8080, help='Port to run on')
-@click.option('--host', default='0.0.0.0', help='Host to bind to')
+@click.option('--port', default=8080, show_default=True, help='Port to run on')
+@click.option(
+    '--host',
+    default='127.0.0.1',
+    show_default=True,
+    help='Host to bind to. Use 0.0.0.0 only when you intend to expose the server on the network.',
+)
 def server(check, port, host):
     """Start the Impetus LLM Server"""
     if check:
         # Just check if server is running
         import requests
         try:
-            resp = requests.get(f"http://localhost:{port}/health/status", timeout=2)
+            resp = requests.get(f"http://localhost:{port}/api/health/status", timeout=2)
             if resp.status_code == 200:
                 console.print(f"✓ Server is running on port {port}", style="green")
             else:
@@ -224,11 +229,8 @@ def server(check, port, host):
     # Start server
     console.print(f"\n[bold]Starting Impetus LLM Server on {host}:{port}...[/bold]\n")
 
-    # Set environment variables if provided
-    if port != 8080:
-        os.environ['IMPETUS_PORT'] = str(port)
-    if host != '0.0.0.0':
-        os.environ['IMPETUS_HOST'] = host
+    os.environ['IMPETUS_PORT'] = str(port)
+    os.environ['IMPETUS_HOST'] = host
 
     # Import and run the server
     try:

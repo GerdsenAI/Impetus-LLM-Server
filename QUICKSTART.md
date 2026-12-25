@@ -30,25 +30,21 @@ v1.0.2 – Get up and running with Impetus in under 60 seconds
 
 ## API Key
 
-The server **auto-generates** a secure API key on the first request to any `/v1/*` endpoint. The key is printed to the server console:
+Set `IMPETUS_API_KEY` before starting the server, or let it generate one at startup and read it from `~/.impetus/api_key` (the value is not printed):
 
-```
-🔑 Generated API key: impetus-<random-token>
-💡 Save this key for future API requests!
+```bash
+IMPETUS_API_KEY=my-secret-key python gerdsen_ai_server/src/main.py
 ```
 
-- All subsequent `/v1/*` requests require `Authorization: Bearer <key>`
-- The key **changes every restart** — check the server console output each time
-- To set a **persistent** key, use the environment variable:
-  ```bash
-  IMPETUS_API_KEY=my-secret-key python gerdsen_ai_server/src/main.py
-  ```
+- `/v1/*`, `/api/models/*`, `/api/documents/*`, and `/api/hardware/*` require `Authorization: Bearer <key>`
+- Health probes (`/api/health*`, `/api/metrics*`) stay unauthenticated
+- Unauthenticated requests are rejected; the server never accepts the first request in order to mint a key
 
 ## Using Impetus with VS Code
 
 Configure your AI extension (Continue.dev, Cursor, Cline, etc.):
 - **API Base**: `http://localhost:8080/v1`
-- **API Key**: Check the server console output for the auto-generated key, or set `IMPETUS_API_KEY` for a persistent key
+- **API Key**: Set `IMPETUS_API_KEY`, or read the generated key from `~/.impetus/api_key`
 - **Model**: Use the model ID from the dashboard or `curl http://127.0.0.1:8080/v1/models`
 
 ## For Developers
@@ -91,7 +87,9 @@ python ./start_production.py
 cd installers
 ./docker_installer.sh
 
-# Or manually with docker-compose
+# Or manually with docker-compose (required secrets; no placeholder defaults)
+export IMPETUS_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export GRAFANA_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(16))')"
 docker-compose up -d
 ```
 
@@ -103,11 +101,10 @@ docker-compose up -d
 curl -sS http://localhost:8080/api/health/status | jq
 open http://localhost:8080/docs
 
-# First request to /v1/* triggers API key generation (check server console)
-curl -sS http://127.0.0.1:8080/v1/models | jq
-
-# Save the key printed in the server console, then use it:
-export IMPETUS_KEY="impetus-<your-generated-key>"
+# Management and /v1 routes require a Bearer API key.
+# Set IMPETUS_API_KEY, or read the key generated at startup from ~/.impetus/api_key
+# (the value is never printed to stdout).
+export IMPETUS_KEY="${IMPETUS_API_KEY:-$(cat ~/.impetus/api_key)}"
 
 # List models
 curl -sS -H "Authorization: Bearer $IMPETUS_KEY" \
@@ -115,6 +112,7 @@ curl -sS -H "Authorization: Bearer $IMPETUS_KEY" \
 
 # Load a model
 curl -X POST http://127.0.0.1:8080/api/models/load \
+  -H "Authorization: Bearer $IMPETUS_KEY" \
   -H "Content-Type: application/json" \
   -d '{"model_id": "Qwen3-4B-Instruct-2507-MLX-4bit"}'
 
@@ -142,6 +140,7 @@ ln -sf "/path/to/your/Model-Name-MLX-4bit" "$HOME/.impetus/models/Model-Name-MLX
 
 # Then load it via the API
 curl -X POST http://127.0.0.1:8080/api/models/load \
+  -H "Authorization: Bearer $IMPETUS_KEY" \
   -H "Content-Type: application/json" \
   -d '{"model_id": "Model-Name-MLX-4bit"}'
 ```

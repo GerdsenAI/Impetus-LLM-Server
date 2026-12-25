@@ -4,6 +4,8 @@ Unit tests for application settings (config/settings.py).
 
 from pathlib import Path
 
+import pytest
+from pydantic import ValidationError
 from src.config.settings import (
     ComputeSettings,
     HardwareSettings,
@@ -37,6 +39,18 @@ class TestServerSettings:
         s = ServerSettings()
         assert "http://localhost:3000" in s.cors_origins
         assert "http://localhost:5173" in s.cors_origins
+        assert "http://127.0.0.1:3000" in s.cors_origins
+        assert "http://127.0.0.1:5173" in s.cors_origins
+
+    def test_cors_origins_reject_wildcard(self):
+        """Wildcard CORS origins are rejected."""
+        with pytest.raises(ValidationError):
+            ServerSettings(cors_origins="*")
+
+    def test_cors_origins_parse_csv(self):
+        """Comma-separated CORS origins are parsed into a list."""
+        s = ServerSettings(cors_origins="http://localhost:5173,http://127.0.0.1:5173")
+        assert s.cors_origins == ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 
 class TestModelSettings:
