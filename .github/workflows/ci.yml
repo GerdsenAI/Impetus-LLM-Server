@@ -54,6 +54,7 @@ jobs:
     name: Backend Tests (Python ${{ matrix.python-version }})
     runs-on: macos-latest
     strategy:
+      fail-fast: false
       matrix:
         python-version: ['3.11', '3.12', '3.13']
     
@@ -86,9 +87,13 @@ jobs:
         ruff check src/ tests/ --output-format=github
 
     - name: Run type checking
+      env:
+        # NumPy 2.3+ stubs use PEP 695 `type` aliases; mypy can parse those
+        # only at python_version >= 3.12. 3.11 still runs tests on 3.11.
+        MYPY_PYTHON_VERSION: ${{ matrix.python-version == '3.11' && '3.12' || matrix.python-version }}
       run: |
         cd gerdsen_ai_server
-        mypy src/
+        mypy src/ --python-version "${MYPY_PYTHON_VERSION}"
     
     - name: Run tests
       run: |
