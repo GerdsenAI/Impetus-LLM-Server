@@ -13,7 +13,9 @@ pydantic-settings==2.4.0
 # Apple Silicon ML Frameworks
 mlx==0.31.0
 mlx-lm==0.30.7
-mlx-metal==0.31.0
+# mlx-metal 0.31.0 ships only macosx_*_arm64 wheels (PyPI: no Linux/Intel).
+# Marker matches mlx's Darwin extra and this repo's runtime requirements.txt.
+mlx-metal==0.31.0; sys_platform == "darwin" and platform_machine == "arm64"
 sentencepiece==0.2.1
 
 # System Monitoring
@@ -23,10 +25,10 @@ psutil==7.0.0
 python-dotenv==1.2.2
 loguru==0.7.2
 
-# Menu Bar App Dependencies
-rumps==0.4.0
-pyobjc-core==11.1
-pyobjc-framework-Cocoa==11.1
+# Menu Bar App Dependencies (macOS-only; pyobjc has no Linux wheels)
+rumps==0.4.0; sys_platform == "darwin"
+pyobjc-core==11.1; sys_platform == "darwin"
+pyobjc-framework-Cocoa==11.1; sys_platform == "darwin"
 
 # Production server
 gunicorn==23.0.0
