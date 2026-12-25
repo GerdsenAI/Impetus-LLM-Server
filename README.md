@@ -226,6 +226,8 @@ python src/main.py --reload
 
 MIT License - see [LICENSE](LICENSE) for details.
 
+Third-party dependency attributions are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## 🙏 Acknowledgments
 
 - Built with [MLX](https://github.com/ml-explore/mlx) by Apple

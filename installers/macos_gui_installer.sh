@@ -95,7 +95,7 @@ prepare_payload() {
     cp -r impetus-dashboard "$APP_BUNDLE/Contents/SharedSupport/"
     cp -r service "$APP_BUNDLE/Contents/SharedSupport/"
     cp -r docs "$APP_BUNDLE/Contents/SharedSupport/"
-    cp README.md QUICKSTART.md LICENSE RELEASE_NOTES.md "$APP_BUNDLE/Contents/SharedSupport/"
+    cp README.md QUICKSTART.md LICENSE RELEASE_NOTES.md THIRD_PARTY_NOTICES.md "$APP_BUNDLE/Contents/SharedSupport/"
     cp install.sh "$APP_BUNDLE/Contents/SharedSupport/"
     
     # Create Info.plist

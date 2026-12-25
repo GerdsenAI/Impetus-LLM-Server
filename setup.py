@@ -36,6 +36,8 @@ setup(
     },
     include_package_data=True,
     python_requires=">=3.11",
+    license="MIT",
+    license_files=["LICENSE", "THIRD_PARTY_NOTICES.md"],
     install_requires=requirements,
     extras_require={
         "dev": [

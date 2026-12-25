@@ -252,6 +252,9 @@ bundle_application_code() {
         cp README.md "$RESOURCES_DIR/"
         print_success "Copied documentation"
     fi
+    if [[ -f "THIRD_PARTY_NOTICES.md" ]]; then
+        cp THIRD_PARTY_NOTICES.md "$RESOURCES_DIR/"
+    fi
     
     # Remove unnecessary files
     find "$RESOURCES_DIR" -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true

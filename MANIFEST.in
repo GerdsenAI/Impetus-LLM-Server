@@ -1,6 +1,7 @@
 # Include documentation
 include README.md
 include LICENSE
+include THIRD_PARTY_NOTICES.md
 include CHANGELOG.md
 include QUICKSTART.md
 

@@ -91,6 +91,7 @@ IMPETUS_PERFORMANCE_MODE=performance
 IMPETUS_MAX_WORKER_MEMORY_MB=8192
 
 # Monitoring
+# Required by docker-compose.yml (`:?`); Grafana will not start if this is unset.
 GRAFANA_PASSWORD=secure-grafana-password
 ```
 
@@ -536,6 +537,12 @@ output {
 ```
 
 ## Security Hardening
+
+### Grafana admin password
+`docker-compose.yml` requires `GRAFANA_PASSWORD` (`${GRAFANA_PASSWORD:?...}`) and publishes Grafana on `127.0.0.1:3000` by default. There is no `admin` password fallback.
+
+- **New installs:** set `GRAFANA_PASSWORD` in `.env` before `docker-compose up`.
+- **Existing installs:** changing `GRAFANA_PASSWORD` does not replace a password already stored in the `grafana-data` volume. Reset the admin password in Grafana (or `docker exec impetus-grafana grafana-cli admin reset-admin-password <new-password>`), then confirm the old password no longer works.
 
 ### API Key Management
 ```bash
