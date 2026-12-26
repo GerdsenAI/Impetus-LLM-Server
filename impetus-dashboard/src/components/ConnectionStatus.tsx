@@ -15,7 +15,7 @@ const ConnectionStatus: React.FC<ConnectionStatusProps> = ({ onReconnect }) => {
   useEffect(() => {
     const checkConnection = async () => {
       try {
-        const response = await fetch('/api/health/status');
+        const response = await fetch('/api/health/live');
         if (response.ok) {
           setIsConnected(true);
           setLastError('');
@@ -43,7 +43,7 @@ const ConnectionStatus: React.FC<ConnectionStatusProps> = ({ onReconnect }) => {
       if (onReconnect) {
         await onReconnect();
       }
-      const response = await fetch('/api/health/status');
+      const response = await fetch('/api/health/live');
       if (response.ok) {
         setIsConnected(true);
         setLastError('');

@@ -514,12 +514,12 @@ ${BLUE}📋 Update Summary:${NC}
 ${BLUE}🌐 Service Status:${NC}
 ─────────────────
 • API Documentation: http://localhost:8080/docs
-• Health Check: http://localhost:8080/api/health/status
+• Health Check: http://localhost:8080/api/health/live
 • OpenAI API: http://localhost:8080/v1/
 
 ${BLUE}🔧 Post-Update Commands:${NC}
 ─────────────────────────
-• Check status: curl http://localhost:8080/api/health/status
+• Check status: curl http://localhost:8080/api/health/live
 • View logs: 
 EOF
 

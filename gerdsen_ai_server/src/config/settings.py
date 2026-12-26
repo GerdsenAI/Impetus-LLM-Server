@@ -1,8 +1,10 @@
+import os
+import re
 from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 
 class ServerSettings(BaseSettings):
@@ -40,8 +42,15 @@ class ServerSettings(BaseSettings):
             origins = [str(origin).strip() for origin in v if str(origin).strip()]
         else:
             raise ValueError("IMPETUS_CORS_ORIGINS must be a comma-separated string or list")
-        if any(origin == "*" for origin in origins):
-            raise ValueError("Wildcard CORS origins are not allowed")
+        if any(origin == "*" or origin.lower() == "null" for origin in origins):
+            raise ValueError("Wildcard and null CORS origins are not allowed")
+        origin_pattern = re.compile(r"^https?://[^/]+$")
+        invalid = [origin for origin in origins if not origin_pattern.fullmatch(origin)]
+        if invalid:
+            raise ValueError(
+                "CORS origins must be absolute http(s) origins without a path "
+                f"(rejected: {', '.join(invalid)})"
+            )
         if not origins:
             raise ValueError("IMPETUS_CORS_ORIGINS must include at least one origin")
         return origins
@@ -211,6 +220,31 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Skip dotenv when `.env` exists but is unreadable.
+
+        pydantic-settings opens ``env_file`` even when the same keys are
+        already in the process environment. A host-owned mode-600 bind
+        mount is unreadable to the container's non-root user and raises
+        ``PermissionError`` at import time.
+        """
+        dotenv = Path(".env")
+        try:
+            readable = dotenv.is_file() and os.access(dotenv, os.R_OK)
+        except OSError:
+            readable = False
+        if readable:
+            return init_settings, env_settings, dotenv_settings, file_secret_settings
+        return init_settings, env_settings, file_secret_settings
 
 
 # Singleton settings instance

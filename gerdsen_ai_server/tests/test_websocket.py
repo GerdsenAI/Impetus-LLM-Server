@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from flask import Flask
 from flask_socketio import SocketIO
+from src.config.settings import settings
 from src.routes.websocket import gather_hardware_status, gather_metrics, register_handlers
 
 
@@ -42,6 +43,31 @@ class TestWebSocketHandlers:
         """Return a Flask-SocketIO test client connected to the app."""
         flask_app, socketio, _ = app
         return socketio.test_client(flask_app)
+
+    def test_connect_populates_hardware_when_cache_empty(self):
+        """On connect, empty hardware_info is filled via detect_hardware()."""
+        flask_app = Flask(__name__)
+        flask_app.config["TESTING"] = True
+        app_state = {
+            "loaded_models": {},
+            "hardware_info": {},
+            "metrics": {},
+            "active_sessions": {},
+            "socketio": None,
+        }
+        flask_app.config["app_state"] = app_state
+        socketio = SocketIO(flask_app, async_mode="threading")
+        detected = {"chip_type": "M4", "total_memory_gb": 24}
+        with patch("src.routes.websocket.threading"), patch(
+            "src.routes.websocket.detect_hardware", return_value=detected
+        ):
+            register_handlers(socketio, app_state)
+            test_client = socketio.test_client(flask_app)
+        received = test_client.get_received()
+        hardware_events = [e for e in received if e["name"] == "hardware_info"]
+        assert hardware_events[0]["args"][0] == detected
+        assert app_state["hardware_info"] == detected
+        test_client.disconnect()
 
     def test_connect_emits_hardware_info(self, client, app):
         """On connect the server emits a 'hardware_info' event with cached hardware data."""
@@ -109,6 +135,24 @@ class TestWebSocketHandlers:
         unsub_events = [e for e in received if e["name"] == "unsubscribed"]
         assert len(unsub_events) == 1
         assert unsub_events[0]["args"][0] == {"room": "hardware"}
+
+    def test_subscribe_rejects_non_dict_payload(self, client):
+        """A non-dict subscribe payload returns an error instead of AttributeError."""
+        client.get_received()
+        client.emit("subscribe", "metrics")
+        received = client.get_received()
+        error_events = [e for e in received if e["name"] == "error"]
+        assert len(error_events) == 1
+        assert error_events[0]["args"][0]["message"] == "invalid payload"
+
+    def test_unsubscribe_rejects_non_dict_payload(self, client):
+        """A non-dict unsubscribe payload returns an error instead of AttributeError."""
+        client.get_received()
+        client.emit("unsubscribe", "metrics")
+        received = client.get_received()
+        error_events = [e for e in received if e["name"] == "error"]
+        assert len(error_events) == 1
+        assert error_events[0]["args"][0]["message"] == "invalid payload"
 
     @patch("src.routes.websocket.metal_monitor")
     @patch("src.routes.websocket.psutil")
@@ -255,6 +299,74 @@ class TestWebSocketHandlers:
 
         session = next(iter(app_state["active_sessions"].values()))
         assert "logs" not in session["rooms"]
+
+    def test_background_tasks_start_once_after_register(self):
+        """create_app registers handlers without threads; start_background_tasks is idempotent."""
+        from src.routes import websocket as ws_mod
+
+        flask_app = Flask(__name__)
+        app_state = {
+            "loaded_models": {},
+            "hardware_info": {},
+            "metrics": {},
+            "active_sessions": {},
+            "socketio": None,
+        }
+        socketio = SocketIO(flask_app, async_mode="threading")
+        previous = dict(ws_mod._runtime)
+        try:
+            ws_mod._runtime["started"] = False
+            with patch("src.routes.websocket.threading.Thread") as mock_thread:
+                mock_thread.return_value.start = MagicMock()
+                register_handlers(socketio, app_state)
+                mock_thread.assert_not_called()
+                ws_mod.start_background_tasks()
+                ws_mod.start_background_tasks()
+                assert mock_thread.call_count == 2
+        finally:
+            ws_mod._runtime.update(previous)
+
+
+@pytest.mark.no_auth_bypass
+class TestSocketAuth:
+    """Socket.IO connect requires a valid API key when auth bypass is off."""
+
+    @pytest.fixture
+    def app(self, monkeypatch):
+        monkeypatch.setattr(settings.server, "api_key", "socket-secret")
+        app = Flask(__name__)
+        app.config["TESTING"] = True
+        app_state = {
+            "loaded_models": {},
+            "hardware_info": {"chip_type": "M2 Pro"},
+            "metrics": {},
+            "active_sessions": {},
+            "socketio": None,
+        }
+        app.config["app_state"] = app_state
+        socketio = SocketIO(app, async_mode="threading")
+        with patch("src.routes.websocket.threading"):
+            register_handlers(socketio, app_state)
+        return app, socketio, app_state
+
+    def test_connect_rejects_missing_auth(self, app):
+        flask_app, socketio, app_state = app
+        try:
+            client = socketio.test_client(flask_app)
+        except ConnectionError:
+            assert app_state["active_sessions"] == {}
+            return
+        assert client.is_connected() is False
+        assert app_state["active_sessions"] == {}
+
+    def test_connect_accepts_auth_token(self, app):
+        flask_app, socketio, app_state = app
+        client = socketio.test_client(flask_app, auth={"token": "socket-secret"})
+        assert client.is_connected() is True
+        assert len(app_state["active_sessions"]) == 1
+        received = client.get_received()
+        assert any(event["name"] == "hardware_info" for event in received)
+        client.disconnect()
 
 
 class TestGatherMetrics:

@@ -47,6 +47,16 @@ class TestServerSettings:
         with pytest.raises(ValidationError):
             ServerSettings(cors_origins="*")
 
+    def test_cors_origins_reject_null(self):
+        """The null origin is rejected."""
+        with pytest.raises(ValidationError):
+            ServerSettings(cors_origins="null")
+
+    def test_cors_origins_reject_path(self):
+        """Origins must be scheme://host[:port] with no path."""
+        with pytest.raises(ValidationError):
+            ServerSettings(cors_origins="http://localhost:5173/app")
+
     def test_cors_origins_parse_csv(self):
         """Comma-separated CORS origins are parsed into a list."""
         s = ServerSettings(cors_origins="http://localhost:5173,http://127.0.0.1:5173")
@@ -155,3 +165,13 @@ class TestSettings:
         """App name is Impetus LLM Server."""
         s = Settings()
         assert s.app_name == "Impetus LLM Server"
+
+    def test_unreadable_dotenv_is_skipped(self, tmp_path, monkeypatch):
+        """An unreadable .env must not be opened (mode-600 bind mounts)."""
+        env_path = tmp_path / ".env"
+        env_path.write_text("IMPETUS_LOG_LEVEL=DEBUG\n", encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("IMPETUS_LOG_LEVEL", raising=False)
+        monkeypatch.setattr("os.access", lambda path, mode: Path(path).name != ".env")
+        s = Settings()
+        assert s.log_level == "INFO"

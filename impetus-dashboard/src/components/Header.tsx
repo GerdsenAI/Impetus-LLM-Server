@@ -34,8 +34,9 @@ export const Header: React.FC<HeaderProps> = ({ wsEndpoint = 'ws://localhost:808
               onChange={(event) => {
                 const value = event.target.value
                 setApiKeyInput(value)
-                setApiKey(value)
+                setApiKey(value, { notify: false })
               }}
+              onBlur={() => setApiKey(apiKey)}
             />
           </label>
           <ConnectionStatus 

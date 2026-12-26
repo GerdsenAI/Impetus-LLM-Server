@@ -106,6 +106,8 @@ def create_app():
         "socketio": sio,
         "compute_capabilities": compute_caps,
         "vector_store_collections": {},
+        "active_sessions": {},
+        "hardware_info": {},
     }
 
     # Lightweight index and docs
@@ -152,22 +154,28 @@ def create_app():
             """
         )
 
-    # Register blueprints if available
-    def _maybe_register(module_path: str, attr: str, prefix: str):
+    # Register blueprints. Protected APIs must be present or startup fails closed.
+    def _register(module_path: str, attr: str, prefix: str, *, required: bool) -> None:
         try:
             mod = import_module(module_path)
             bp = getattr(mod, attr)
             flask_app.register_blueprint(bp, url_prefix=prefix)
             print(f"✅ Registered {module_path} at {prefix}")
         except Exception as e:
+            if required:
+                raise RuntimeError(f"Failed to register required blueprint {module_path}: {e}") from e
             print(f"i Skipped registering {module_path}: {e}")
 
-    # Use absolute import paths to work both as script and package
-    _maybe_register("gerdsen_ai_server.src.routes.health", "bp", "/api")
-    _maybe_register("gerdsen_ai_server.src.routes.models", "bp", "/api/models")
-    _maybe_register("gerdsen_ai_server.src.routes.hardware", "bp", "/api/hardware")
-    _maybe_register("gerdsen_ai_server.src.routes.openai_api", "bp", "/v1")
-    _maybe_register("gerdsen_ai_server.src.routes.documents", "bp", "/api/documents")
+    _register("gerdsen_ai_server.src.routes.health", "bp", "/api", required=True)
+    _register("gerdsen_ai_server.src.routes.models", "bp", "/api/models", required=True)
+    _register("gerdsen_ai_server.src.routes.hardware", "bp", "/api/hardware", required=True)
+    _register("gerdsen_ai_server.src.routes.openai_api", "bp", "/v1", required=True)
+    _register("gerdsen_ai_server.src.routes.documents", "bp", "/api/documents", required=True)
+
+    if sio is not None:
+        from gerdsen_ai_server.src.routes.websocket import register_handlers
+
+        register_handlers(sio, flask_app.config["app_state"], start_background=False)
 
     return flask_app, sio
 
@@ -220,6 +228,10 @@ def main():
             host = os.getenv("IMPETUS_HOST", "127.0.0.1")
             port = int(os.getenv("IMPETUS_PORT", "8080"))
             print(f"📡 Binding to {host}:{port} (override with IMPETUS_HOST / IMPETUS_PORT)")
+            if SOCKETIO_AVAILABLE:
+                from gerdsen_ai_server.src.routes.websocket import start_background_tasks
+
+                start_background_tasks()
             app.run(host=host, port=port, debug=False, threaded=True, use_reloader=False)
         except KeyboardInterrupt:
             print("🛑 Server stopped by user")

@@ -49,10 +49,11 @@ jobs:
           cat non_executable.txt
         fi
 
-  # Backend tests
+  # Backend tests (Ubuntu). Public macos-latest jobs were cancelled in queue
+  # (~15–25 min) and a single cancelled matrix member fails the whole workflow.
   backend-tests:
     name: Backend Tests (Python ${{ matrix.python-version }})
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -172,14 +173,17 @@ jobs:
         format: 'sarif'
         output: 'trivy-results.sarif'
         severity: 'CRITICAL,HIGH'
+        exit-code: '1'
         version: v0.70.0
     
     - name: Upload Trivy scan results
+      if: always()
       uses: github/codeql-action/upload-sarif@fca7ace96b7d713c7035871441bd52efbe39e27e # v3.28.19
       with:
         sarif_file: 'trivy-results.sarif'
     
     - name: Run Trivy in table format for summary
+      if: always()
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
         scan-type: 'fs'
@@ -219,11 +223,15 @@ jobs:
         cache-from: type=gha
         cache-to: type=gha,mode=max
 
+  # Do not add macos-latest jobs here. Public GitHub-hosted macOS runners
+  # cancel queued jobs after ~15 min, and a cancelled job fails the whole
+  # workflow even with continue-on-error: true (run 51825962442).
+
   # Integration tests (optional, runs after build)
   integration-tests:
     name: Integration Tests
     needs: [backend-tests, frontend-tests]
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     if: |
       github.event_name == 'pull_request' || 
       (github.event_name == 'push' && github.ref == 'refs/heads/main')
@@ -269,10 +277,10 @@ jobs:
       env:
         IMPETUS_API_KEY: ci-test-api-key
       run: |
-        # Test health endpoints (unauthenticated)
+        # Public probes stay unauthenticated; detailed status requires the API key
         curl -f http://localhost:8080/api/health/live
         curl -f http://localhost:8080/api/health/ready
-        curl -f http://localhost:8080/api/health/status
+        curl -f -H "Authorization: Bearer ${IMPETUS_API_KEY}" http://localhost:8080/api/health/status
         
         # Management and OpenAI endpoints require the API key
         curl -f -H "Authorization: Bearer ${IMPETUS_API_KEY}" http://localhost:8080/v1/models

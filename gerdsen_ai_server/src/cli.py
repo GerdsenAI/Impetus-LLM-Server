@@ -217,7 +217,7 @@ def server(check, port, host):
         # Just check if server is running
         import requests
         try:
-            resp = requests.get(f"http://localhost:{port}/api/health/status", timeout=2)
+            resp = requests.get(f"http://localhost:{port}/api/health/live", timeout=2)
             if resp.status_code == 200:
                 console.print(f"✓ Server is running on port {port}", style="green")
             else:

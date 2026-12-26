@@ -9,18 +9,16 @@ from pathlib import Path
 # Add src to path for imports
 sys.path.insert(0, str(Path(__file__).parent))
 
-from src.main import app, socketio, create_app
+from src.main import app, socketio
 
-# Create and initialize the application
-app, socketio = create_app()
-
-# Export the application and socketio for Gunicorn
+# Export the application already created by src.main (avoid a second factory
+# call, which would start a second set of handlers in the Gunicorn master).
 application = app
 
 if __name__ == "__main__":
-    # This won't be called when running under Gunicorn
-    # but allows for testing the WSGI entry point directly
-    # Use secure localhost binding for production
+    from src.routes.websocket import start_background_tasks
+
+    start_background_tasks()
     host = os.environ.get('IMPETUS_HOST', '127.0.0.1')
     port = int(os.environ.get('IMPETUS_PORT', '8080'))
     socketio.run(app, host=host, port=port, debug=False)

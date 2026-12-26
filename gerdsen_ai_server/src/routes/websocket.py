@@ -7,23 +7,104 @@ import time
 
 import psutil
 from flask import request
+from flask_socketio import ConnectionRefusedError as SocketIOConnectionRefused
 from flask_socketio import emit, join_room, leave_room
 from loguru import logger
 
+from ..auth import api_key as api_key_auth
 from ..utils.error_recovery import ErrorType, error_recovery_service
-from ..utils.hardware_detector import get_thermal_state
+from ..utils.hardware_detector import detect_hardware, get_thermal_state
 from ..utils.metal_monitor import metal_monitor
 
+_runtime: dict = {"socketio": None, "app_state": None, "started": False}
 
-def register_handlers(socketio, app_state):
-    """Register WebSocket event handlers"""
 
-    # Store socketio instance for use by other modules
+def start_background_tasks() -> None:
+    """Start periodic Socket.IO publishers once in this process.
+
+    Call after Gunicorn fork (``post_worker_init``) or from the Flask
+    development server. Handler registration in the preloaded master
+    must not start these threads — they do not survive fork.
+    """
+    if _runtime["started"]:
+        return
+    socketio = _runtime["socketio"]
+    app_state = _runtime["app_state"]
+    if socketio is None or app_state is None:
+        return
+    _runtime["started"] = True
+
+    def metrics_broadcaster():
+        while True:
+            try:
+                metrics = gather_metrics(app_state)
+                socketio.emit("metrics_update", metrics, room="metrics")
+                time.sleep(2)
+            except Exception as e:
+                logger.error(f"Error broadcasting metrics: {e}")
+                time.sleep(5)
+
+    def hardware_monitor():
+        last_thermal_state = None
+        while True:
+            try:
+                hardware_status = gather_hardware_status(app_state)
+                thermal_state = hardware_status.get("thermal", {}).get("thermal_state")
+                socketio.emit("hardware_status", hardware_status, room="hardware")
+                if thermal_state != last_thermal_state and thermal_state in ["serious", "critical"]:
+                    socketio.emit("thermal_warning", {
+                        "state": thermal_state,
+                        "message": f"System thermal state: {thermal_state}",
+                    })
+                    if thermal_state == "critical":
+                        error_recovery_service.handle_error(
+                            ErrorType.THERMAL_THROTTLE,
+                            Exception(f"Critical thermal state: {thermal_state}"),
+                            {"thermal_state": thermal_state},
+                        )
+                last_thermal_state = thermal_state
+                time.sleep(5)
+            except Exception as e:
+                logger.error(f"Error monitoring hardware: {e}")
+                time.sleep(10)
+
+    threading.Thread(target=metrics_broadcaster, daemon=True).start()
+    threading.Thread(target=hardware_monitor, daemon=True).start()
+    logger.info("Socket.IO background tasks started")
+
+
+def register_handlers(socketio, app_state, *, start_background: bool | None = None):
+    """Register WebSocket event handlers.
+
+    Background publishers are off by default so ``create_app()`` can run
+    in a Gunicorn master with ``preload_app=True``. Pass
+    ``start_background=True`` or call :func:`start_background_tasks`
+    after fork / in the Flask development path.
+    """
+    if start_background is None:
+        start_background = False
+
     app_state['socketio'] = socketio
+    _runtime["socketio"] = socketio
+    _runtime["app_state"] = app_state
+    error_recovery_service.set_app_state(app_state)
+
+    def _session_authenticated() -> bool:
+        return request.sid in app_state.get("active_sessions", {})
+
+    def _payload_dict(data) -> dict | None:
+        if isinstance(data, dict):
+            return data
+        emit('error', {'message': 'invalid payload'})
+        return None
 
     @socketio.on('connect')
-    def handle_connect():
-        """Handle client connection"""
+    def handle_connect(auth=None):
+        """Handle client connection. Requires a valid API key."""
+        if not api_key_auth.verify_socket_auth(auth):
+            logger.warning("Rejected unauthenticated Socket.IO connection")
+            raise SocketIOConnectionRefused("unauthorized")
+
         client_id = request.sid
         logger.info(f"Client connected: {client_id}")
 
@@ -33,8 +114,11 @@ def register_handlers(socketio, app_state):
             'rooms': set()
         }
 
-        # Send initial hardware info
-        emit('hardware_info', app_state.get('hardware_info', {}))
+        hardware_info = app_state.get('hardware_info')
+        if not hardware_info:
+            hardware_info = detect_hardware()
+            app_state['hardware_info'] = hardware_info
+        emit('hardware_info', hardware_info)
 
         # Send loaded models
         loaded_models = list(app_state.get('loaded_models', {}).keys())
@@ -54,8 +138,14 @@ def register_handlers(socketio, app_state):
     @socketio.on('subscribe')
     def handle_subscribe(data):
         """Subscribe to specific update channels"""
+        if not _session_authenticated():
+            emit('error', {'message': 'unauthorized'})
+            return
+        payload = _payload_dict(data)
+        if payload is None:
+            return
         client_id = request.sid
-        room = data.get('room')
+        room = payload.get('room')
 
         if room in ['metrics', 'hardware', 'models', 'logs']:
             join_room(room)
@@ -70,8 +160,14 @@ def register_handlers(socketio, app_state):
     @socketio.on('unsubscribe')
     def handle_unsubscribe(data):
         """Unsubscribe from update channels"""
+        if not _session_authenticated():
+            emit('error', {'message': 'unauthorized'})
+            return
+        payload = _payload_dict(data)
+        if payload is None:
+            return
         client_id = request.sid
-        room = data.get('room')
+        room = payload.get('room')
 
         leave_room(room)
         if client_id in app_state['active_sessions']:
@@ -83,6 +179,9 @@ def register_handlers(socketio, app_state):
     @socketio.on('get_metrics')
     def handle_get_metrics():
         """Get current metrics on demand"""
+        if not _session_authenticated():
+            emit('error', {'message': 'unauthorized'})
+            return
         metrics = gather_metrics(app_state)
         emit('metrics_update', metrics)
 
@@ -90,6 +189,9 @@ def register_handlers(socketio, app_state):
     @socketio.on('get_hardware_status')
     def handle_get_hardware_status():
         """Get current hardware status"""
+        if not _session_authenticated():
+            emit('error', {'message': 'unauthorized'})
+            return
         hardware_status = gather_hardware_status(app_state)
         emit('hardware_status', hardware_status)
 
@@ -97,7 +199,13 @@ def register_handlers(socketio, app_state):
     @socketio.on('subscribe_download')
     def handle_subscribe_download(data):
         """Subscribe to download progress updates"""
-        task_id = data.get('task_id')
+        if not _session_authenticated():
+            emit('error', {'message': 'unauthorized'})
+            return
+        payload = _payload_dict(data)
+        if payload is None:
+            return
+        task_id = payload.get('task_id')
         if not task_id:
             emit('error', {'message': 'task_id required'})
             return
@@ -126,68 +234,24 @@ def register_handlers(socketio, app_state):
     @socketio.on('unsubscribe_download')
     def handle_unsubscribe_download(data):
         """Unsubscribe from download progress updates"""
-        task_id = data.get('task_id')
+        if not _session_authenticated():
+            emit('error', {'message': 'unauthorized'})
+            return
+        payload = _payload_dict(data)
+        if payload is None:
+            return
+        task_id = payload.get('task_id')
         if task_id:
             room = f'download_{task_id}'
             leave_room(room)
             logger.info(f"Client {request.sid} unsubscribed from download {task_id}")
 
 
-    # Start background tasks for periodic updates
-    def metrics_broadcaster():
-        """Broadcast metrics to subscribed clients"""
-        while True:
-            try:
-                metrics = gather_metrics(app_state)
-                socketio.emit('metrics_update', metrics, room='metrics')
-                time.sleep(2)  # Update every 2 seconds
-            except Exception as e:
-                logger.error(f"Error broadcasting metrics: {e}")
-                time.sleep(5)
-
-
-    def hardware_monitor():
-        """Monitor hardware status and broadcast updates"""
-        last_thermal_state = None
-
-        while True:
-            try:
-                hardware_status = gather_hardware_status(app_state)
-                thermal_state = hardware_status.get('thermal', {}).get('thermal_state')
-
-                # Always broadcast to hardware room
-                socketio.emit('hardware_status', hardware_status, room='hardware')
-
-                # Broadcast thermal warnings to all clients
-                if thermal_state != last_thermal_state and thermal_state in ['serious', 'critical']:
-                    socketio.emit('thermal_warning', {
-                        'state': thermal_state,
-                        'message': f'System thermal state: {thermal_state}'
-                    })
-
-                    # Trigger thermal recovery
-                    if thermal_state == 'critical':
-                        error_recovery_service.handle_error(
-                            ErrorType.THERMAL_THROTTLE,
-                            Exception(f"Critical thermal state: {thermal_state}"),
-                            {'thermal_state': thermal_state}
-                        )
-
-                last_thermal_state = thermal_state
-                time.sleep(5)  # Update every 5 seconds
-            except Exception as e:
-                logger.error(f"Error monitoring hardware: {e}")
-                time.sleep(10)
-
-
-    # Start background threads
-    metrics_thread = threading.Thread(target=metrics_broadcaster, daemon=True)
-    metrics_thread.start()
-
-    hardware_thread = threading.Thread(target=hardware_monitor, daemon=True)
-    hardware_thread.start()
-
-    logger.info("WebSocket handlers registered and background tasks started")
+    if start_background:
+        start_background_tasks()
+        logger.info("WebSocket handlers registered and background tasks started")
+    else:
+        logger.info("WebSocket handlers registered")
 
 
 def gather_metrics(app_state):

@@ -269,11 +269,13 @@ class TestModelWarmupService:
             service2.shutdown()
 
     @patch('src.services.model_warmup.MLX_AVAILABLE', True)
+    @patch('src.services.model_warmup.mx')
     @patch('src.services.model_warmup.generate')
-    def test_warmup_error_handling(self, mock_generate, warmup_service, mock_model):
+    def test_warmup_error_handling(self, mock_generate, mock_mx, warmup_service, mock_model):
         """Test warmup error handling"""
         # Make generate raise an error
         mock_generate.side_effect = RuntimeError("Test generation error")
+        mock_mx.metal.clear_cache = MagicMock()
 
         # Attempt warmup
         status = warmup_service.warmup_model(
