@@ -92,6 +92,12 @@ def register_handlers(socketio, app_state, *, start_background: bool | None = No
     def _session_authenticated() -> bool:
         return request.sid in app_state.get("active_sessions", {})
 
+    def _payload_dict(data) -> dict | None:
+        if isinstance(data, dict):
+            return data
+        emit('error', {'message': 'invalid payload'})
+        return None
+
     @socketio.on('connect')
     def handle_connect(auth=None):
         """Handle client connection. Requires a valid API key."""
@@ -135,8 +141,11 @@ def register_handlers(socketio, app_state, *, start_background: bool | None = No
         if not _session_authenticated():
             emit('error', {'message': 'unauthorized'})
             return
+        payload = _payload_dict(data)
+        if payload is None:
+            return
         client_id = request.sid
-        room = data.get('room')
+        room = payload.get('room')
 
         if room in ['metrics', 'hardware', 'models', 'logs']:
             join_room(room)
@@ -154,8 +163,11 @@ def register_handlers(socketio, app_state, *, start_background: bool | None = No
         if not _session_authenticated():
             emit('error', {'message': 'unauthorized'})
             return
+        payload = _payload_dict(data)
+        if payload is None:
+            return
         client_id = request.sid
-        room = data.get('room')
+        room = payload.get('room')
 
         leave_room(room)
         if client_id in app_state['active_sessions']:
@@ -190,7 +202,10 @@ def register_handlers(socketio, app_state, *, start_background: bool | None = No
         if not _session_authenticated():
             emit('error', {'message': 'unauthorized'})
             return
-        task_id = data.get('task_id')
+        payload = _payload_dict(data)
+        if payload is None:
+            return
+        task_id = payload.get('task_id')
         if not task_id:
             emit('error', {'message': 'task_id required'})
             return
@@ -222,7 +237,10 @@ def register_handlers(socketio, app_state, *, start_background: bool | None = No
         if not _session_authenticated():
             emit('error', {'message': 'unauthorized'})
             return
-        task_id = data.get('task_id')
+        payload = _payload_dict(data)
+        if payload is None:
+            return
+        task_id = payload.get('task_id')
         if task_id:
             room = f'download_{task_id}'
             leave_room(room)

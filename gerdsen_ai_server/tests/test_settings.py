@@ -165,3 +165,13 @@ class TestSettings:
         """App name is Impetus LLM Server."""
         s = Settings()
         assert s.app_name == "Impetus LLM Server"
+
+    def test_unreadable_dotenv_is_skipped(self, tmp_path, monkeypatch):
+        """An unreadable .env must not be opened (mode-600 bind mounts)."""
+        env_path = tmp_path / ".env"
+        env_path.write_text("IMPETUS_LOG_LEVEL=DEBUG\n", encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("IMPETUS_LOG_LEVEL", raising=False)
+        monkeypatch.setattr("os.access", lambda path, mode: Path(path).name != ".env")
+        s = Settings()
+        assert s.log_level == "INFO"

@@ -136,6 +136,24 @@ class TestWebSocketHandlers:
         assert len(unsub_events) == 1
         assert unsub_events[0]["args"][0] == {"room": "hardware"}
 
+    def test_subscribe_rejects_non_dict_payload(self, client):
+        """A non-dict subscribe payload returns an error instead of AttributeError."""
+        client.get_received()
+        client.emit("subscribe", "metrics")
+        received = client.get_received()
+        error_events = [e for e in received if e["name"] == "error"]
+        assert len(error_events) == 1
+        assert error_events[0]["args"][0]["message"] == "invalid payload"
+
+    def test_unsubscribe_rejects_non_dict_payload(self, client):
+        """A non-dict unsubscribe payload returns an error instead of AttributeError."""
+        client.get_received()
+        client.emit("unsubscribe", "metrics")
+        received = client.get_received()
+        error_events = [e for e in received if e["name"] == "error"]
+        assert len(error_events) == 1
+        assert error_events[0]["args"][0]["message"] == "invalid payload"
+
     @patch("src.routes.websocket.metal_monitor")
     @patch("src.routes.websocket.psutil")
     def test_get_metrics(self, mock_psutil, mock_metal, client):

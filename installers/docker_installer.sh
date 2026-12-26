@@ -139,6 +139,7 @@ setup_directory() {
 
 generate_config() {
     print_section "Generating Configuration"
+    umask 077
 
     # Reuse secrets from a previous install unless the operator overrode them.
     if [[ -f config/.env ]]; then
@@ -149,6 +150,9 @@ generate_config() {
             GRAFANA_PASSWORD=$(sed -n 's/^GRAFANA_PASSWORD=//p' config/.env | head -n1)
         fi
     fi
+    if [[ -z "$GRAFANA_PASSWORD" && -f docker-compose.override.yml ]]; then
+        GRAFANA_PASSWORD=$(sed -n 's/.*GF_SECURITY_ADMIN_PASSWORD=//p' docker-compose.override.yml | head -n1)
+    fi
     
     # Generate API key if not provided (never printed)
     if [[ -z "$API_KEY" ]]; then
@@ -156,8 +160,23 @@ generate_config() {
         echo "Generated API key and wrote it to config/.env (mode 600). The key is not printed."
     fi
     if [[ -z "$GRAFANA_PASSWORD" ]]; then
-        GRAFANA_PASSWORD=$(openssl rand -hex 16)
-        echo "Generated Grafana password and wrote it to config/.env as GRAFANA_PASSWORD (not printed)."
+        grafana_volume="${COMPOSE_PROJECT}_grafana_data"
+        if docker volume inspect "$grafana_volume" >/dev/null 2>&1; then
+            echo "Existing Grafana volume '$grafana_volume' found, but GRAFANA_PASSWORD is not in config/.env."
+            echo "GF_SECURITY_ADMIN_PASSWORD only applies the first time Grafana creates its DB."
+            if [[ -t 0 ]]; then
+                read -r -s -p "Enter the existing Grafana admin password to store in config/.env: " GRAFANA_PASSWORD
+                echo
+            fi
+            if [[ -z "$GRAFANA_PASSWORD" ]]; then
+                GRAFANA_PASSWORD=$(openssl rand -hex 16)
+                echo "Stored a new GRAFANA_PASSWORD in config/.env. It will not unlock the existing Grafana DB."
+                echo "Sync later with: $COMPOSE_CMD --profile monitoring exec grafana grafana cli admin reset-admin-password <password-from-config/.env>"
+            fi
+        else
+            GRAFANA_PASSWORD=$(openssl rand -hex 16)
+            echo "Generated Grafana password and wrote it to config/.env as GRAFANA_PASSWORD (not printed)."
+        fi
     fi
     
     # Create environment file for Docker
@@ -198,6 +217,7 @@ EOL
 
 create_docker_compose() {
     print_section "Creating Docker Compose Configuration"
+    umask 077
     
     cat > docker-compose.override.yml << EOL
 # Impetus LLM Server - Docker Compose Override
@@ -209,6 +229,8 @@ services:
   impetus-server:
     ports:
       - "127.0.0.1:$EXPOSE_PORT:8080"
+    env_file:
+      - ./config/.env
     environment:
       - IMPETUS_API_KEY=$API_KEY
       - IMPETUS_HOST=0.0.0.0
@@ -219,7 +241,6 @@ services:
       - ./data/models:/app/models
       - ./data/cache:/app/cache
       - ./data/logs:/app/logs
-      - ./config/.env:/app/.env:ro
     deploy:
       resources:
         limits:
@@ -544,6 +565,7 @@ EOL
 #!/bin/bash
 # Backup Impetus configuration and models
 
+umask 077
 BACKUP_DIR="backups/\$(date +%Y%m%d_%H%M%S)"
 mkdir -p "\$BACKUP_DIR"
 
@@ -644,6 +666,7 @@ ${BLUE}📋 Installation Summary:${NC}
 ─────────────────────────
 • Installation Directory: $INSTALL_DIR
 • API key / Grafana password: stored in $INSTALL_DIR/config/.env (mode 600, not printed)
+• Compose loads that file on the host (env_file); it is not bind-mounted into the container
 • Server Port: 127.0.0.1:$EXPOSE_PORT
 
 ${BLUE}🌐 Service Endpoints:${NC}
@@ -738,6 +761,8 @@ main() {
                 ;;
         esac
     done
+
+    umask 077
     
     check_requirements
     setup_directory
