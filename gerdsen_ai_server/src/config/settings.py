@@ -1,10 +1,10 @@
 import os
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class ServerSettings(BaseSettings):
@@ -215,36 +215,29 @@ class Settings(BaseSettings):
     )
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=None,
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
     )
 
-    @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """Skip dotenv when `.env` exists but is unreadable.
-
-        pydantic-settings opens ``env_file`` even when the same keys are
-        already in the process environment. A host-owned mode-600 bind
-        mount is unreadable to the container's non-root user and raises
-        ``PermissionError`` at import time.
-        """
-        dotenv = Path(".env")
-        try:
-            readable = dotenv.is_file() and os.access(dotenv, os.R_OK)
-        except OSError:
-            readable = False
-        if readable:
-            return init_settings, env_settings, dotenv_settings, file_secret_settings
-        return init_settings, env_settings, file_secret_settings
+    def __init__(self, **values: Any) -> None:
+        # pydantic-settings 2.13 loads DotEnvSettingsSource inside
+        # _settings_init_sources BEFORE settings_customise_sources runs, so
+        # filtering dotenv_settings in settings_customise_sources is too late
+        # to prevent PermissionError on an unreadable .env. Only pass an
+        # explicit default _env_file after checking it is readable. An
+        # explicit caller-supplied _env_file is respected unchanged.
+        if values.get("_env_file") is None:
+            default_env_file = ".env"
+            try:
+                readable = Path(default_env_file).is_file() and os.access(
+                    default_env_file, os.R_OK
+                )
+            except OSError:
+                readable = False
+            values["_env_file"] = default_env_file if readable else None
+        super().__init__(**values)
 
 
 # Singleton settings instance
